@@ -13,7 +13,7 @@ import kotlin.coroutines.coroutineContext
  *
  * To protect against credential stuffing, distributed denial-of-service, and auth route saturation
  * without relying on centralized third-party captchas, the Kosh Rust/Axum server requires every
- * authentication request (`/api/auth/register` and `/api/auth/login`) to present a valid `X-Hashcash` header.
+ * authentication request (`/api/auth/register` and `/api/auth/login`) to present `X-Hashcash`.
  *
  * ### Wire Header Layout
  * The solver constructs a contiguous ASCII byte buffer with the following structure:
@@ -37,12 +37,12 @@ import kotlin.coroutines.coroutineContext
  *
  * ### Performance & Zero-Allocation Invariants
  * - **Pre-allocated byte buffer:** Memory is allocated once at function entry.
- * - **In-place hex formatting:** The 16-character hex nonce is rendered into the buffer using bit-shifts
- *   (`ushr 4`) and direct indexing into [HEX_CHARS]. No intermediate [String] allocations occur in the loop.
+ * - **In-place hex formatting:** The 16-character hex nonce is written via bit-shifts
+ *   (`ushr 4`) and indexing into [HEX_CHARS] with zero intermediate [String] allocations.
  * - **Single MessageDigest instance:** The SHA-256 digest engine is reused across iterations.
- * - **Cooperative cancellation:** Evaluates [ensureActive] every 1024 iterations using a fast bitwise mask
+ * - **Cooperative cancellation:** Evaluates [ensureActive] every 1024 iterations via bitwise mask
  *   to allow prompt coroutine teardown without penalizing inner loop throughput.
- * - **Thread dispatching:** Executed strictly within [Dispatchers.Default] to protect the Main Looper.
+ * - **Thread dispatching:** Executed strictly on [Dispatchers.Default] to protect the Main Looper.
  */
 @Singleton
 class HashcashSolver @Inject constructor() {
@@ -56,8 +56,8 @@ class HashcashSolver @Inject constructor() {
         /**
          * Iteration interval between cooperative coroutine cancellation checks.
          *
-         * Testing cancellation via [ensureActive] on every iteration introduces function call overhead.
-         * Checking every 1024 iterations (`nonce and 1023L == 0L`) balances responsiveness with CPU throughput.
+         * Testing cancellation via [ensureActive] on every iteration adds function-call overhead.
+         * Checking every 1024 iterations (`nonce and 1023L == 0L`) balances latency & throughput.
          */
         private const val CANCELLATION_CHECK_INTERVAL = 1024L
     }
@@ -69,9 +69,9 @@ class HashcashSolver @Inject constructor() {
      * until the 16-bit leading zero target condition is satisfied.
      *
      * @param identityHash 64-character lowercase hexadecimal SHA-256 digest of the username.
-     * @param challenge 85-character (login) or 88-character (register) challenge received from the backend.
-     * @return The completed 165-byte or 168-byte ASCII string ready for injection into the `X-Hashcash` HTTP header.
-     * @throws IllegalArgumentException If [identityHash] is not 64 chars or [challenge] is not 85 or 88 chars.
+     * @param challenge 85-char (login) or 88-char (register) challenge received from the backend.
+     * @return Completed 165-byte or 168-byte ASCII string for the `X-Hashcash` HTTP header.
+     * @throws IllegalArgumentException If [identityHash] != 64 chars or [challenge] != 85/88 chars.
      */
     suspend fun solve(identityHash: String, challenge: String): String =
         withContext(Dispatchers.Default) {

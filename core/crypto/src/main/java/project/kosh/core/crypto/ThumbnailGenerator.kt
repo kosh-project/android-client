@@ -35,7 +35,9 @@ object ThumbnailGenerator {
         val origHeight = boundsOptions.outHeight
 
         if (origWidth <= 0 || origHeight <= 0) {
-            throw IllegalArgumentException("Could not decode image bounds (width=$origWidth, height=$origHeight)")
+            throw IllegalArgumentException(
+                "Could not decode image bounds (width=$origWidth, height=$origHeight)"
+            )
         }
 
         var inSampleSize = 1
@@ -49,13 +51,17 @@ object ThumbnailGenerator {
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
 
-        val decodedBitmap = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size, decodeOptions)
-            ?: throw IllegalStateException("Failed to decode bitmap from bytes")
+        val decodedBitmap =
+            BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size, decodeOptions)
+                ?: throw IllegalStateException("Failed to decode bitmap from bytes")
 
         // Correct for EXIF orientation if present
         val orientedBitmap = try {
             val exif = ExifInterface(ByteArrayInputStream(imageBytes))
-            val orientation = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+            val orientation = exif.getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL
+            )
             val matrix = Matrix()
             when (orientation) {
                 ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
@@ -65,7 +71,15 @@ object ThumbnailGenerator {
                 ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
             }
             if (!matrix.isIdentity) {
-                val rotated = Bitmap.createBitmap(decodedBitmap, 0, 0, decodedBitmap.width, decodedBitmap.height, matrix, true)
+                val rotated = Bitmap.createBitmap(
+                    decodedBitmap,
+                    0,
+                    0,
+                    decodedBitmap.width,
+                    decodedBitmap.height,
+                    matrix,
+                    true
+                )
                 if (rotated != decodedBitmap) {
                     decodedBitmap.recycle()
                 }

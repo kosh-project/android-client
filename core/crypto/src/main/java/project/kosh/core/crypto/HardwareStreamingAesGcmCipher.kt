@@ -16,8 +16,12 @@ class HardwareStreamingAesGcmCipher(
     iv: ByteArray
 ) {
     init {
-        require(key.size == KEY_SIZE_BYTES) { "Key must be exactly $KEY_SIZE_BYTES bytes, got ${key.size}" }
-        require(iv.size == IV_SIZE_BYTES) { "IV must be exactly $IV_SIZE_BYTES bytes, got ${iv.size}" }
+        require(key.size == KEY_SIZE_BYTES) {
+            "Key must be exactly $KEY_SIZE_BYTES bytes, got ${key.size}"
+        }
+        require(iv.size == IV_SIZE_BYTES) {
+            "IV must be exactly $IV_SIZE_BYTES bytes, got ${iv.size}"
+        }
     }
 
     private val t0: ByteArray
