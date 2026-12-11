@@ -206,7 +206,6 @@ class AuthViewModel @Inject constructor(
     fun cancelDevicePairing() = pairingCoordinator.cancelDevicePairing()
 
     override fun onCleared() {
-        super.onCleared()
         pairingCoordinator.cancelActiveJob()
     }
 

@@ -141,11 +141,11 @@ private fun StackedThumbnailCard(
     uri: Uri,
     loader: EncryptedThumbnailLoader?,
     rotationDegrees: Float,
+    elevation: Dp,
+    modifier: Modifier = Modifier,
     offsetX: Dp = 0.dp,
     offsetY: Dp = 0.dp,
-    elevation: Dp,
-    hasBorder: Boolean = false,
-    modifier: Modifier = Modifier
+    hasBorder: Boolean = false
 ) {
     val context = LocalContext.current
     var bitmap by remember(uri, loader) {

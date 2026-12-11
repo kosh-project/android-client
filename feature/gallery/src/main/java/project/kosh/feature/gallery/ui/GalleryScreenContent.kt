@@ -64,8 +64,8 @@ fun GalleryScreenContent(
     onOpenServerConfig: () -> Unit,
     onPingServer: () -> Unit,
     onLogoutRequest: () -> Unit,
-    onItemClick: (MediaWithCryptoDetails) -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onItemClick: (MediaWithCryptoDetails) -> Unit = {}
 ) {
     val gridState = rememberLazyGridState()
     val scrollTracker = remember {

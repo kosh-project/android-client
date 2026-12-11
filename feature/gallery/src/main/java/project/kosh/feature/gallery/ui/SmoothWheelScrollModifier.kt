@@ -48,7 +48,7 @@ private class SmoothWheelScrollNode(
     init {
         delegate(
             SuspendingPointerInputModifierNode {
-                awaitPointerEventScope<Unit> {
+                awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent()
                         if (event.type == PointerEventType.Scroll) {
@@ -62,6 +62,7 @@ private class SmoothWheelScrollNode(
                         }
                     }
                 }
+                return@SuspendingPointerInputModifierNode
             }
         )
     }

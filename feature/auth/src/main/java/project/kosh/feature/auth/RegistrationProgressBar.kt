@@ -36,8 +36,8 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun RegistrationProgressBar(
     currentStep: Int,
-    totalSteps: Int = 4,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    totalSteps: Int = 4
 ) {
     val stepTitles = listOf(
         "Account",
