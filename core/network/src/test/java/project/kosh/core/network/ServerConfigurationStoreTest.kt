@@ -66,14 +66,12 @@ class ServerConfigurationStoreTest {
         assertArrayEquals(fingerprint, config.pinnedCertFingerprintSha256)
 
         // 0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20
-        val hex = config.fingerprintHex
-        assertNotNull(hex)
-        assertEquals(64, hex!!.length)
+        val hex = checkNotNull(config.fingerprintHex)
+        assertEquals(64, hex.length)
         assertTrue(hex.startsWith("0102030405"))
 
-        val b64 = config.fingerprintBase64
-        assertNotNull(b64)
-        assertTrue(b64!!.startsWith("sha256/"))
+        val b64 = checkNotNull(config.fingerprintBase64)
+        assertTrue(b64.startsWith("sha256/"))
     }
 
     @Test

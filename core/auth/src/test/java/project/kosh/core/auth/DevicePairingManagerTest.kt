@@ -170,7 +170,7 @@ class DevicePairingManagerTest {
             states.add(state)
             if (state is PairingState.Ready) {
                 val parsedQr = json.decodeFromString<PairingQrPayload>(state.qrPayloadJson)
-                interceptedRxPubKeyHex = parsedQr.publicKeyHex!!
+                interceptedRxPubKeyHex = checkNotNull(parsedQr.publicKeyHex)
                 assertEquals("c7m9x4b2", parsedQr.mailboxId)
                 assertEquals(64, parsedQr.publicKeyHex?.length)
                 assertEquals("192.168.1.100", parsedQr.host)

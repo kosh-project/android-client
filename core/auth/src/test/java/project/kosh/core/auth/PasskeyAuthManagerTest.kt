@@ -344,8 +344,8 @@ class PasskeyAuthManagerTest {
         val success = result as PasskeyLoginResult.Success
         assertEquals("new_bearer_session_token_118", success.token)
         assertEquals("ab".repeat(60), success.wrappedVaultKey)
-        assertNotNull(success.masterVaultKey)
-        assertArrayEquals(cachedVaultKey.keyBytes, success.masterVaultKey!!.keyBytes)
+        val masterVaultKey = checkNotNull(success.masterVaultKey)
+        assertArrayEquals(cachedVaultKey.keyBytes, masterVaultKey.keyBytes)
 
         coVerify(exactly = 1) { sessionManager.saveToken("new_bearer_session_token_118") }
     }
@@ -391,8 +391,8 @@ class PasskeyAuthManagerTest {
         assertTrue("Expected PasskeyLoginResult.Success, got: $result", result is PasskeyLoginResult.Success)
         val success = result as PasskeyLoginResult.Success
         assertEquals("session_token_123", success.token)
-        assertNotNull(success.masterVaultKey)
-        assertArrayEquals(masterKey.keyBytes, success.masterVaultKey!!.keyBytes)
+        val masterVaultKey = checkNotNull(success.masterVaultKey)
+        assertArrayEquals(masterKey.keyBytes, masterVaultKey.keyBytes)
 
         coVerify(exactly = 1) { sessionManager.saveVaultKey(any()) }
     }
@@ -439,9 +439,8 @@ class PasskeyAuthManagerTest {
         val savedKeySlot = slot<MasterVaultKey>()
         every { sessionManager.saveVaultKey(capture(savedKeySlot)) } returns Unit
 
-        val unlocked = passkeyAuthManager.unlockVaultWithPassphrase(wrappedHex, passphrase)
-        assertNotNull(unlocked)
-        assertArrayEquals(masterKey.keyBytes, unlocked!!.keyBytes)
+        val unlocked = checkNotNull(passkeyAuthManager.unlockVaultWithPassphrase(wrappedHex, passphrase))
+        assertArrayEquals(masterKey.keyBytes, unlocked.keyBytes)
         coVerify(exactly = 1) { sessionManager.saveVaultKey(any()) }
     }
 
@@ -459,9 +458,8 @@ class PasskeyAuthManagerTest {
         val savedKeySlot = slot<MasterVaultKey>()
         every { sessionManager.saveVaultKey(capture(savedKeySlot)) } returns Unit
 
-        val unlocked = passkeyAuthManager.unlockVaultWithPassphrase(wrappedHex, rawInput)
-        assertNotNull(unlocked)
-        assertArrayEquals(masterKey.keyBytes, unlocked!!.keyBytes)
+        val unlocked = checkNotNull(passkeyAuthManager.unlockVaultWithPassphrase(wrappedHex, rawInput))
+        assertArrayEquals(masterKey.keyBytes, unlocked.keyBytes)
         coVerify(exactly = 1) { sessionManager.saveVaultKey(any()) }
     }
 

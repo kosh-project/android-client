@@ -76,11 +76,10 @@ class MediaRepositoryTest {
 
         repository.saveMediaWithCrypto(asset, crypto)
 
-        val retrievedAsset = repository.getMediaById("f1")
-        assertNotNull(retrievedAsset)
-        assertEquals("Sony", retrievedAsset?.exif?.deviceMake)
-        assertEquals("A7 IV", retrievedAsset?.exif?.deviceModel)
-        assertEquals(2.8, retrievedAsset?.exif?.aperture!!, 0.001)
+        val retrievedAsset = checkNotNull(repository.getMediaById("f1"))
+        assertEquals("Sony", retrievedAsset.exif?.deviceMake)
+        assertEquals("A7 IV", retrievedAsset.exif?.deviceModel)
+        assertEquals(2.8, checkNotNull(retrievedAsset.exif?.aperture), 0.001)
 
         val retrievedCrypto = repository.getCryptoMapping("f1")
         assertNotNull(retrievedCrypto)

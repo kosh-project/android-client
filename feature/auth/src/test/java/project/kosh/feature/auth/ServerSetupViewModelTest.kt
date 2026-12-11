@@ -131,8 +131,7 @@ class ServerSetupViewModelTest {
 
         val state = viewModel.uiState.value
         assertEquals(ServerSetupStage.Locating, state.stage)
-        assertNotNull(state.probeError)
-        assertTrue(state.probeError!!.contains("Connection refused"))
+        assertTrue(checkNotNull(state.probeError).contains("Connection refused"))
     }
 
     @Test
@@ -378,7 +377,7 @@ class ServerSetupViewModelTest {
 
         val state = viewModel.uiState.value
         assertEquals(ServerSetupStage.Locating, state.stage)
-        assertTrue(state.probeError!!.contains("adb reverse tcp:23342 tcp:23342"))
+        assertTrue(checkNotNull(state.probeError).contains("adb reverse tcp:23342 tcp:23342"))
     }
 
     @Test

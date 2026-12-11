@@ -466,9 +466,8 @@ class SyncClientTest {
 
         val result = syncClient.getLatestSnapshot(SyncNamespace.FILES)
         assertTrue(result is NetworkResult.Success)
-        val data = (result as NetworkResult.Success).data
-        assertNotNull(data)
-        assertEquals(7L, data!!.id)
+        val data = checkNotNull((result as NetworkResult.Success).data)
+        assertEquals(7L, data.id)
         assertEquals(5000L, data.snapshotSeq)
         assertEquals("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", data.blobHash)
         assertEquals(1730000000L, data.createdAt)

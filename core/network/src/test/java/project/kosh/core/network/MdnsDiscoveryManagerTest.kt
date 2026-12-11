@@ -40,10 +40,9 @@ class MdnsDiscoveryManagerTest {
             "hostname" to "kosh-server".toByteArray(Charsets.UTF_8)
         )
 
-        val server = discoveryManager.parseServiceInfo(serviceInfo)
-        assertNotNull(server)
+        val server = checkNotNull(discoveryManager.parseServiceInfo(serviceInfo))
 
-        assertEquals("kosh-server", server!!.name)
+        assertEquals("kosh-server", server.name)
         assertEquals("192.168.1.150", server.host)
         assertEquals(6969, server.port)
         assertTrue(server.isTls)
@@ -67,10 +66,9 @@ class MdnsDiscoveryManagerTest {
             "version" to "0.9.0".toByteArray(Charsets.UTF_8)
         )
 
-        val server = discoveryManager.parseServiceInfo(serviceInfo)
-        assertNotNull(server)
+        val server = checkNotNull(discoveryManager.parseServiceInfo(serviceInfo))
 
-        assertEquals("10.0.2.2", server!!.host)
+        assertEquals("10.0.2.2", server.host)
         assertEquals(23342, server.port)
         assertFalse(server.isTls)
         assertEquals("http://10.0.2.2:23342", server.baseUrl)
@@ -87,10 +85,9 @@ class MdnsDiscoveryManagerTest {
         every { serviceInfo.serviceType } returns null
         every { serviceInfo.attributes } returns emptyMap()
 
-        val server = discoveryManager.parseServiceInfo(serviceInfo)
-        assertNotNull(server)
+        val server = checkNotNull(discoveryManager.parseServiceInfo(serviceInfo))
 
-        assertEquals("kosh-server", server!!.name)
+        assertEquals("kosh-server", server.name)
         assertEquals("127.0.0.1", server.host)
         assertFalse(server.isTls)
         assertEquals("http://127.0.0.1:6969", server.baseUrl)
@@ -107,10 +104,9 @@ class MdnsDiscoveryManagerTest {
         every { serviceInfo.serviceType } returns "_https._tcp."
         every { serviceInfo.attributes } returns emptyMap()
 
-        val server = discoveryManager.parseServiceInfo(serviceInfo)
-        assertNotNull(server)
+        val server = checkNotNull(discoveryManager.parseServiceInfo(serviceInfo))
 
-        assertEquals(inetAddress.hostAddress, server!!.host)
+        assertEquals(inetAddress.hostAddress, server.host)
         assertEquals("https://[${inetAddress.hostAddress}]:6969", server.baseUrl)
     }
 
@@ -125,10 +121,9 @@ class MdnsDiscoveryManagerTest {
         every { serviceInfo.serviceType } returns "_http._tcp."
         every { serviceInfo.attributes } returns emptyMap()
 
-        val server = discoveryManager.parseServiceInfo(serviceInfo)
-        assertNotNull(server)
+        val server = checkNotNull(discoveryManager.parseServiceInfo(serviceInfo))
 
-        assertEquals(ServerConfig.DEFAULT_PORT, server!!.port)
+        assertEquals(ServerConfig.DEFAULT_PORT, server.port)
     }
 
     @Test
@@ -167,10 +162,9 @@ class MdnsDiscoveryManagerTest {
         every { serviceInfo.serviceType } returns "_http._tcp."
         every { serviceInfo.attributes } returns emptyMap()
 
-        val server = discoveryManager.parseServiceInfo(serviceInfo)
-        assertNotNull(server)
+        val server = checkNotNull(discoveryManager.parseServiceInfo(serviceInfo))
 
-        assertEquals("192.168.1.5", server!!.host)
+        assertEquals("192.168.1.5", server.host)
         assertEquals("http://192.168.1.5:23342", server.baseUrl)
     }
 
@@ -187,10 +181,9 @@ class MdnsDiscoveryManagerTest {
         every { serviceInfo.serviceType } returns "_http._tcp."
         every { serviceInfo.attributes } returns emptyMap()
 
-        val server = discoveryManager.parseServiceInfo(serviceInfo)
-        assertNotNull(server)
+        val server = checkNotNull(discoveryManager.parseServiceInfo(serviceInfo))
 
-        assertEquals("192.168.1.50", server!!.host)
+        assertEquals("192.168.1.50", server.host)
     }
 
     @Test
@@ -205,10 +198,9 @@ class MdnsDiscoveryManagerTest {
         every { serviceInfo.serviceType } returns "_http._tcp."
         every { serviceInfo.attributes } returns emptyMap()
 
-        val server = discoveryManager.parseServiceInfo(serviceInfo)
-        assertNotNull(server)
+        val server = checkNotNull(discoveryManager.parseServiceInfo(serviceInfo))
 
-        assertEquals("192.168.1.10", server!!.host)
+        assertEquals("192.168.1.10", server.host)
         assertEquals("http://192.168.1.10:23342", server.baseUrl)
     }
 
@@ -244,10 +236,8 @@ class MdnsDiscoveryManagerTest {
             every { serviceInfo.serviceType } returns "_https._tcp."
             every { serviceInfo.attributes } returns emptyMap()
 
-            val server = discoveryManager.parseServiceInfo(serviceInfo)
-
-            assertNotNull(server)
-            assertEquals("192.168.1.99", server!!.host)
+            val server = checkNotNull(discoveryManager.parseServiceInfo(serviceInfo))
+            assertEquals("192.168.1.99", server.host)
         } finally {
             KoshDns.clear()
         }

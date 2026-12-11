@@ -30,7 +30,9 @@ class SessionManagerTamperTest {
         sessionManager.saveToken("valid_user_token")
 
         val rawPrefs = context.getSharedPreferences("session", Context.MODE_PRIVATE)
-        val encryptedBase64 = rawPrefs.getString("auth_token_enc", null)!!
+        val encryptedBase64 = checkNotNull(rawPrefs.getString("auth_token_enc", null)) {
+            "Expected encrypted auth token in SharedPreferences"
+        }
 
         val tamperedString = if (encryptedBase64.startsWith("A")) {
             "B" + encryptedBase64.substring(1)
