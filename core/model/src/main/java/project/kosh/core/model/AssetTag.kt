@@ -16,15 +16,15 @@ import kotlinx.serialization.encoding.Encoder
  * corresponding tag ID in the URL path.
  *
  * Assets are partitioned into two principal domains:
- * - **Gallery:** Mobile media photos and videos, accompanied by encrypted database snapshot metadata.
- * - **Drive:** Arbitrary user documents and file trees, accompanied by file tree metadata snapshots.
+ * - **Gallery:** Mobile photos and videos, paired with encrypted database snapshot metadata.
+ * - **Drive:** Arbitrary user documents and file trees, paired with file tree metadata snapshots.
  *
  * @property id The 32-bit integer identifier matching the backend enum ordinal.
  */
 @Serializable(with = AssetTagSerializer::class)
 enum class AssetTag(val id: Int) {
     /**
-     * Encrypted gallery metadata snapshots, including delta logs, Room SQLite backups, and index catalogs.
+     * Encrypted gallery metadata snapshots, delta logs, Room SQLite backups, and index catalogs.
      */
     GALLERY_META(0),
 
@@ -84,7 +84,7 @@ object AssetTagSerializer : KSerializer<AssetTag> {
      *
      * @param decoder The incoming serialization decoder.
      * @return The resolved [AssetTag].
-     * @throws IllegalArgumentException If the decoded integer does not match any known [AssetTag.id].
+     * @throws IllegalArgumentException If the decoded integer does not match a known [AssetTag.id].
      */
     override fun deserialize(decoder: Decoder): AssetTag {
         return AssetTag.fromId(decoder.decodeInt())

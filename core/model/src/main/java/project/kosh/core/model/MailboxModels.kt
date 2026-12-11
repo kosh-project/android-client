@@ -4,9 +4,9 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
- * Wire-level JSON request body for opening an ephemeral pairing mailbox (`POST /api/auth/mailbox/open`).
+ * Wire-level JSON request for opening a pairing mailbox (`POST /api/auth/mailbox/open`).
  *
- * @property pubTemp 64-character hexadecimal string representing the caller's 32-byte X25519 public key.
+ * @property pubTemp 64-character hex string representing the caller's 32-byte X25519 public key.
  */
 @Serializable
 data class MailboxOpenRequest(
@@ -42,7 +42,7 @@ data class MailboxOpenResponse(
 /**
  * Wire-level JSON request body for joining an offered mailbox (`POST /api/auth/mailbox/{id}/join`).
  *
- * @property pubTemp 64-character hexadecimal string representing the caller's 32-byte X25519 public key.
+ * @property pubTemp 64-character hex string representing the caller's 32-byte X25519 public key.
  */
 @Serializable
 data class MailboxJoinRequest(

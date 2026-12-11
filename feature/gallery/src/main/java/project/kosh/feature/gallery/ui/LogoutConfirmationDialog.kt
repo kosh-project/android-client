@@ -29,7 +29,9 @@ fun LogoutConfirmationDialog(
         },
         text = {
             Text(
-                "Logging out will lock your local Master Vault Key and clear the active session token from Android KeyStore. You will need to sign in again to access your encrypted files."
+                "Logging out will lock your local Master Vault Key and clear the active session " +
+                    "token from Android KeyStore. You will need to sign in again to access your " +
+                    "encrypted files."
             )
         },
         confirmButton = {

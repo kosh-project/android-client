@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 
 /**
@@ -35,8 +36,8 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun RegistrationProgressBar(
     currentStep: Int,
-    totalSteps: Int = 4,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    totalSteps: Int = 4
 ) {
     val stepTitles = listOf(
         "Account",
@@ -113,5 +114,13 @@ fun RegistrationProgressBar(
                 )
             }
         }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun RegistrationProgressBarPreview() {
+    MaterialTheme {
+        RegistrationProgressBar(currentStep = 2, totalSteps = 4)
     }
 }

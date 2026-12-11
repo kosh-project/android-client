@@ -64,8 +64,8 @@ fun GalleryScreenContent(
     onOpenServerConfig: () -> Unit,
     onPingServer: () -> Unit,
     onLogoutRequest: () -> Unit,
-    onItemClick: (MediaWithCryptoDetails) -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onItemClick: (MediaWithCryptoDetails) -> Unit = {}
 ) {
     val gridState = rememberLazyGridState()
     val scrollTracker = remember {
@@ -89,7 +89,10 @@ fun GalleryScreenContent(
 
     val isFabExpanded by remember {
         derivedStateOf {
-            isGalleryFabExpanded(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset)
+            isGalleryFabExpanded(
+                gridState.firstVisibleItemIndex,
+                gridState.firstVisibleItemScrollOffset
+            )
         }
     }
 
@@ -124,7 +127,8 @@ fun GalleryScreenContent(
         ) {
             PullToRefreshScaffold(
                 isRefreshing = isSyncing,
-                onRefresh = onRefreshSync
+                onRefresh = onRefreshSync,
+                isTopBarVisible = isIslandVisible
             ) {
                 if (groupedGalleryItems.isEmpty() && !isBatchUploading) {
                     EmptyVaultView(
@@ -170,8 +174,24 @@ private fun GalleryScreenPopulatedLightPreview() {
                     title = "Today",
                     key = "2026-11-17",
                     items = listOf(
-                        MediaWithCryptoDetails(asset = MediaAssetEntity(fileId = "1", mediaType = "image/jpeg", fileSize = 1000L, capturedAt = 1700000000000L), cryptoMapping = null),
-                        MediaWithCryptoDetails(asset = MediaAssetEntity(fileId = "2", mediaType = "video/mp4", fileSize = 2000L, capturedAt = 1700000000000L), cryptoMapping = null)
+                        MediaWithCryptoDetails(
+                            asset = MediaAssetEntity(
+                                fileId = "1",
+                                mediaType = "image/jpeg",
+                                fileSize = 1000L,
+                                capturedAt = 1700000000000L
+                            ),
+                            cryptoMapping = null
+                        ),
+                        MediaWithCryptoDetails(
+                            asset = MediaAssetEntity(
+                                fileId = "2",
+                                mediaType = "video/mp4",
+                                fileSize = 2000L,
+                                capturedAt = 1700000000000L
+                            ),
+                            cryptoMapping = null
+                        )
                     )
                 )
             ),

@@ -9,6 +9,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -33,5 +34,13 @@ fun KoshBrandLogo(
             colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.primary),
             modifier = Modifier.size(size)
         )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun KoshBrandLogoPreview() {
+    MaterialTheme {
+        KoshBrandLogo(size = 64.dp)
     }
 }

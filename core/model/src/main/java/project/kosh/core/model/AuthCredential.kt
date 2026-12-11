@@ -16,12 +16,12 @@ import kotlinx.serialization.Serializable
  * Note on wire protocol differences:
  * While this internal data class holds both fields, the wire-level request payload ([AuthRequest])
  * transmits only the [authVerifier]. The server's Proof-of-Work guard (`pow_guard`) extracts the
- * [identityHash] directly from the `X-Hashcash` HTTP header, eliminating redundant data on the wire.
+ * [identityHash] from the `X-Hashcash` HTTP header, eliminating redundant data on the wire.
  *
  * @property identityHash A 64-character lowercase hexadecimal string produced by SHA-256 hashing
  *   the UTF-8 username bytes. Used as the public account identifier and Hashcash subject.
- * @property authVerifier An encoded Argon2id string derived from the password and salt. The server
- *   stores and verifies this verifier verbatim without re-hashing, keeping server CPU overhead minimal.
+ * @property authVerifier An encoded Argon2id string derived from the password and salt; the server
+ *   stores and verifies this verifier verbatim without re-hashing, keeping CPU overhead minimal.
  */
 @Serializable
 data class AuthCredential(

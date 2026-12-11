@@ -12,10 +12,8 @@ import androidx.compose.ui.unit.dp
 @Suppress("CheckReturnValue")
 public val LogoutIcon: ImageVector
   get() {
-    if (_logoutIcon != null) {
-      return _logoutIcon!!
-    }
-    _logoutIcon =
+    _logoutIcon?.let { return it }
+    val icon =
       ImageVector.Builder(
           name = "logout",
           defaultWidth = 24.dp,
@@ -80,7 +78,8 @@ public val LogoutIcon: ImageVector
           }
         }
         .build()
-    return _logoutIcon!!
+    _logoutIcon = icon
+    return icon
   }
 
 private var _logoutIcon: ImageVector? = null

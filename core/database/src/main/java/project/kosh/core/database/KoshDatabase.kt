@@ -54,13 +54,23 @@ abstract class KoshDatabase : RoomDatabase() {
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 // 1. Evolve media_assets
-                db.execSQL("ALTER TABLE media_assets ADD COLUMN lamport_clock INTEGER NOT NULL DEFAULT 0")
-                db.execSQL("ALTER TABLE media_assets ADD COLUMN device_id TEXT NOT NULL DEFAULT ''")
-                db.execSQL("ALTER TABLE media_assets ADD COLUMN is_deleted INTEGER NOT NULL DEFAULT 0")
-                db.execSQL("CREATE INDEX IF NOT EXISTS index_media_assets_is_deleted ON media_assets(is_deleted)")
+                db.execSQL(
+                    "ALTER TABLE media_assets ADD COLUMN lamport_clock INTEGER NOT NULL DEFAULT 0"
+                )
+                db.execSQL(
+                    "ALTER TABLE media_assets ADD COLUMN device_id TEXT NOT NULL DEFAULT ''"
+                )
+                db.execSQL(
+                    "ALTER TABLE media_assets ADD COLUMN is_deleted INTEGER NOT NULL DEFAULT 0"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_media_assets_is_deleted " +
+                        "ON media_assets(is_deleted)"
+                )
 
-                // 2. Evolve media_crypto_mapping: rename plaintext_hash -> plaintext_sha256, add CRDT columns
-                db.execSQL("""
+                // 2. Evolve media_crypto_mapping: rename plaintext_hash, add CRDT columns
+                db.execSQL(
+                    """
                     CREATE TABLE IF NOT EXISTS `media_crypto_mapping_new` (
                         `file_id` TEXT NOT NULL,
                         `plaintext_sha256` TEXT NOT NULL,
@@ -76,43 +86,74 @@ abstract class KoshDatabase : RoomDatabase() {
                         `is_deleted` INTEGER NOT NULL DEFAULT 0,
                         `thumbnail_file_id` TEXT,
                         PRIMARY KEY(`file_id`),
-                        FOREIGN KEY(`file_id`) REFERENCES `media_assets`(`file_id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                        FOREIGN KEY(`file_id`) REFERENCES `media_assets`(`file_id`)
+                            ON UPDATE NO ACTION ON DELETE CASCADE
                     )
-                """.trimIndent())
+                    """.trimIndent()
+                )
 
-                db.execSQL("""
+                db.execSQL(
+                    """
                     INSERT INTO `media_crypto_mapping_new` (
-                        `file_id`, `plaintext_sha256`, `ciphertext_hash`, `thumbnail_ciphertext_hash`,
-                        `wrapped_dek`, `wrapped_thumbnail_dek`, `upload_status`, `last_synced_at`,
-                        `error_message`, `lamport_clock`, `device_id`, `is_deleted`, `thumbnail_file_id`
+                        `file_id`, `plaintext_sha256`, `ciphertext_hash`,
+                        `thumbnail_ciphertext_hash`, `wrapped_dek`, `wrapped_thumbnail_dek`,
+                        `upload_status`, `last_synced_at`, `error_message`, `lamport_clock`,
+                        `device_id`, `is_deleted`, `thumbnail_file_id`
                     )
                     SELECT
                         `file_id`, `plaintext_hash`, `ciphertext_hash`, `thumbnail_ciphertext_hash`,
                         `wrapped_dek`, `wrapped_thumbnail_dek`, `upload_status`, `last_synced_at`,
                         `error_message`, 0, '', 0, NULL
                     FROM `media_crypto_mapping`
-                """.trimIndent())
+                    """.trimIndent()
+                )
 
                 db.execSQL("DROP TABLE `media_crypto_mapping`")
-                db.execSQL("ALTER TABLE `media_crypto_mapping_new` RENAME TO `media_crypto_mapping`")
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_media_crypto_mapping_plaintext_sha256` ON `media_crypto_mapping` (`plaintext_sha256`)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_media_crypto_mapping_ciphertext_hash` ON `media_crypto_mapping` (`ciphertext_hash`)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_media_crypto_mapping_upload_status` ON `media_crypto_mapping` (`upload_status`)")
+                db.execSQL(
+                    "ALTER TABLE `media_crypto_mapping_new` RENAME TO `media_crypto_mapping`"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_media_crypto_mapping_plaintext_sha256` " +
+                        "ON `media_crypto_mapping` (`plaintext_sha256`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_media_crypto_mapping_ciphertext_hash` " +
+                        "ON `media_crypto_mapping` (`ciphertext_hash`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_media_crypto_mapping_upload_status` " +
+                        "ON `media_crypto_mapping` (`upload_status`)"
+                )
 
                 // 3. Evolve albums
                 db.execSQL("ALTER TABLE albums ADD COLUMN lamport_clock INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE albums ADD COLUMN device_id TEXT NOT NULL DEFAULT ''")
                 db.execSQL("ALTER TABLE albums ADD COLUMN is_deleted INTEGER NOT NULL DEFAULT 0")
-                db.execSQL("CREATE INDEX IF NOT EXISTS index_albums_is_deleted ON albums(is_deleted)")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_albums_is_deleted ON albums(is_deleted)"
+                )
 
                 // 4. Evolve album_media_cross_ref
-                db.execSQL("ALTER TABLE album_media_cross_ref ADD COLUMN lamport_clock INTEGER NOT NULL DEFAULT 0")
-                db.execSQL("ALTER TABLE album_media_cross_ref ADD COLUMN device_id TEXT NOT NULL DEFAULT ''")
-                db.execSQL("ALTER TABLE album_media_cross_ref ADD COLUMN is_deleted INTEGER NOT NULL DEFAULT 0")
-                db.execSQL("CREATE INDEX IF NOT EXISTS index_album_media_cross_ref_is_deleted ON album_media_cross_ref(is_deleted)")
+                db.execSQL(
+                    "ALTER TABLE album_media_cross_ref " +
+                        "ADD COLUMN lamport_clock INTEGER NOT NULL DEFAULT 0"
+                )
+                db.execSQL(
+                    "ALTER TABLE album_media_cross_ref " +
+                        "ADD COLUMN device_id TEXT NOT NULL DEFAULT ''"
+                )
+                db.execSQL(
+                    "ALTER TABLE album_media_cross_ref " +
+                        "ADD COLUMN is_deleted INTEGER NOT NULL DEFAULT 0"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_album_media_cross_ref_is_deleted " +
+                        "ON album_media_cross_ref(is_deleted)"
+                )
 
                 // 5. Create sync_action_queue
-                db.execSQL("""
+                db.execSQL(
+                    """
                     CREATE TABLE IF NOT EXISTS `sync_action_queue` (
                         `queue_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
                         `action_id` TEXT NOT NULL,
@@ -125,9 +166,16 @@ abstract class KoshDatabase : RoomDatabase() {
                         `status` TEXT NOT NULL,
                         `created_at` INTEGER NOT NULL
                     )
-                """.trimIndent())
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_sync_action_queue_status_created_at` ON `sync_action_queue` (`status`, `created_at`)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_sync_action_queue_entity_id` ON `sync_action_queue` (`entity_id`)")
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_sync_action_queue_status_created_at` " +
+                        "ON `sync_action_queue` (`status`, `created_at`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_sync_action_queue_entity_id` " +
+                        "ON `sync_action_queue` (`entity_id`)"
+                )
 
                 // 6. Create sync_watermarks
                 db.execSQL("""

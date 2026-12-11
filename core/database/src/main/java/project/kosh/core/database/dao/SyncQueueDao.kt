@@ -21,16 +21,38 @@ interface SyncQueueDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun enqueueAll(entries: List<SyncQueueEntity>)
 
-    @Query("SELECT * FROM sync_action_queue WHERE namespace = :namespace AND status = 'PENDING' ORDER BY lamport_clock ASC, created_at ASC LIMIT :limit")
-    suspend fun getPendingActions(namespace: String = "gallery", limit: Int = 100): List<SyncQueueEntity>
+    @Query(
+        """
+        SELECT * FROM sync_action_queue
+        WHERE namespace = :namespace AND status = 'PENDING'
+        ORDER BY lamport_clock ASC, created_at ASC
+        LIMIT :limit
+        """
+    )
+    suspend fun getPendingActions(
+        namespace: String = "gallery",
+        limit: Int = 100
+    ): List<SyncQueueEntity>
 
-    @Query("SELECT * FROM sync_action_queue WHERE namespace = :namespace AND status = 'PENDING' ORDER BY lamport_clock ASC, created_at ASC")
+    @Query(
+        """
+        SELECT * FROM sync_action_queue
+        WHERE namespace = :namespace AND status = 'PENDING'
+        ORDER BY lamport_clock ASC, created_at ASC
+        """
+    )
     suspend fun getAllPending(namespace: String = "gallery"): List<SyncQueueEntity>
 
-    @Query("SELECT COUNT(*) FROM sync_action_queue WHERE namespace = :namespace AND status = 'PENDING'")
+    @Query(
+        "SELECT COUNT(*) FROM sync_action_queue " +
+            "WHERE namespace = :namespace AND status = 'PENDING'"
+    )
     fun observePendingCount(namespace: String = "gallery"): Flow<Int>
 
-    @Query("SELECT COUNT(*) FROM sync_action_queue WHERE namespace = :namespace AND status = 'PENDING'")
+    @Query(
+        "SELECT COUNT(*) FROM sync_action_queue " +
+            "WHERE namespace = :namespace AND status = 'PENDING'"
+    )
     suspend fun getPendingCount(namespace: String = "gallery"): Int
 
     @Query("UPDATE sync_action_queue SET status = :status WHERE queue_id IN (:queueIds)")
@@ -54,6 +76,17 @@ interface SyncQueueDao {
     @Query("DELETE FROM sync_action_queue WHERE namespace = :namespace")
     suspend fun clearQueue(namespace: String = "gallery"): Int
 
-    @Query("UPDATE sync_action_queue SET lamport_clock = :newClock, payload_protobuf = :payloadProtobuf, byte_size = :byteSize WHERE queue_id = :queueId")
-    suspend fun updateClockAndPayload(queueId: Long, newClock: Long, payloadProtobuf: ByteArray, byteSize: Int): Int
+    @Query(
+        """
+        UPDATE sync_action_queue
+        SET lamport_clock = :newClock, payload_protobuf = :payloadProtobuf, byte_size = :byteSize
+        WHERE queue_id = :queueId
+        """
+    )
+    suspend fun updateClockAndPayload(
+        queueId: Long,
+        newClock: Long,
+        payloadProtobuf: ByteArray,
+        byteSize: Int
+    ): Int
 }

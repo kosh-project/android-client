@@ -9,7 +9,7 @@ import project.kosh.core.database.entity.MediaAssetEntity
 import project.kosh.core.model.AlbumWithMediaData
 
 /**
- * Many-to-many relational composite querying an [AlbumEntity] along with its assigned [MediaAssetEntity] items.
+ * Many-to-many composite querying an [AlbumEntity] with its assigned [MediaAssetEntity] items.
  */
 data class AlbumWithMedia(
     @Embedded

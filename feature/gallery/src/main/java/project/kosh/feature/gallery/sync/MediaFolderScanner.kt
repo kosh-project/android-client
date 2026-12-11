@@ -14,7 +14,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * High-performance MediaStore indexer that scans device photos and videos grouped by album / folder.
+ * MediaStore indexer scanning device photos and videos grouped by album/folder.
  */
 @Singleton
 class MediaFolderScanner @Inject constructor(
@@ -56,14 +56,22 @@ class MediaFolderScanner @Inject constructor(
                 )?.use { cursor ->
                     val idCol = cursor.getColumnIndex(MediaStore.MediaColumns._ID)
                     val bucketIdCol = cursor.getColumnIndex(MediaStore.MediaColumns.BUCKET_ID)
-                    val bucketNameCol = cursor.getColumnIndex(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME)
+                    val bucketNameCol = cursor.getColumnIndex(
+                        MediaStore.MediaColumns.BUCKET_DISPLAY_NAME
+                    )
                     val dateCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED)
 
                     while (cursor.moveToNext()) {
                         val id = if (idCol != -1) cursor.getLong(idCol) else continue
-                        val rawBucketId = if (bucketIdCol != -1) cursor.getString(bucketIdCol) else null
-                        val rawBucketName = if (bucketNameCol != -1) cursor.getString(bucketNameCol) else null
-                        val date = if (dateCol != -1) cursor.getLong(dateCol) * 1000L else System.currentTimeMillis()
+                        val rawBucketId =
+                            if (bucketIdCol != -1) cursor.getString(bucketIdCol) else null
+                        val rawBucketName =
+                            if (bucketNameCol != -1) cursor.getString(bucketNameCol) else null
+                        val date = if (dateCol != -1) {
+                            cursor.getLong(dateCol) * 1000L
+                        } else {
+                            System.currentTimeMillis()
+                        }
 
                         val bucketId = rawBucketId ?: "unknown"
                         val bucketName = rawBucketName ?: "Media"
@@ -102,15 +110,19 @@ class MediaFolderScanner @Inject constructor(
                 )
             }
             .sortedWith(
-                compareByDescending<MediaFolder> { it.displayName.equals("Camera", ignoreCase = true) || it.displayName.equals("DCIM", ignoreCase = true) }
-                    .thenByDescending { it.mediaCount }
+                compareByDescending<MediaFolder> { folder ->
+                    folder.displayName.equals("Camera", ignoreCase = true) ||
+                        folder.displayName.equals("DCIM", ignoreCase = true)
+                }.thenByDescending { it.mediaCount }
             )
     }
 
     /**
-     * Queries all media items within a specified MediaStore bucket ordered by [MediaStore.MediaColumns.DATE_MODIFIED] DESC.
+     * Queries all media items in a MediaStore bucket ordered by
+     * [MediaStore.MediaColumns.DATE_MODIFIED] DESC.
      */
-    suspend fun queryMediaInFolder(bucketId: String): List<DiscoveredMediaItem> = withContext(Dispatchers.IO) {
+    suspend fun queryMediaInFolder(bucketId: String): List<DiscoveredMediaItem> =
+        withContext(Dispatchers.IO) {
         val items = mutableListOf<DiscoveredMediaItem>()
 
         val projection = arrayOf(
@@ -148,10 +160,22 @@ class MediaFolderScanner @Inject constructor(
 
                     while (cursor.moveToNext()) {
                         val id = if (idCol != -1) cursor.getLong(idCol) else continue
-                        val name = if (nameCol != -1) cursor.getString(nameCol) ?: "media_$id" else "media_$id"
-                        val mime = if (mimeCol != -1) cursor.getString(mimeCol) ?: "image/jpeg" else "image/jpeg"
+                        val name = if (nameCol != -1) {
+                            cursor.getString(nameCol) ?: "media_$id"
+                        } else {
+                            "media_$id"
+                        }
+                        val mime = if (mimeCol != -1) {
+                            cursor.getString(mimeCol) ?: "image/jpeg"
+                        } else {
+                            "image/jpeg"
+                        }
                         val size = if (sizeCol != -1) cursor.getLong(sizeCol) else 0L
-                        val date = if (dateCol != -1) cursor.getLong(dateCol) * 1000L else System.currentTimeMillis()
+                        val date = if (dateCol != -1) {
+                            cursor.getLong(dateCol) * 1000L
+                        } else {
+                            System.currentTimeMillis()
+                        }
 
                         val itemUri = ContentUris.withAppendedId(contentUri, id)
 

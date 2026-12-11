@@ -11,9 +11,10 @@ import androidx.compose.runtime.setValue
  * Once scrolled into the gallery, it remains collapsed as an icon-only FAB,
  * even when the scroll pauses at rest.
  */
-internal fun isGalleryFabExpanded(firstVisibleItemIndex: Int, firstVisibleItemScrollOffset: Int): Boolean {
-    return firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0
-}
+internal fun isGalleryFabExpanded(
+    firstVisibleItemIndex: Int,
+    firstVisibleItemScrollOffset: Int
+): Boolean = firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0
 
 /**
  * Determines whether the floating three-dot island menu is visible.
@@ -28,7 +29,9 @@ internal fun isGalleryIslandVisible(
     firstVisibleItemIndex: Int,
     firstVisibleItemScrollOffset: Int
 ): Boolean {
-    return !isScrollingDown || showTopMenu || (firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0)
+    return !isScrollingDown ||
+        showTopMenu ||
+        (firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0)
 }
 
 /**
@@ -37,8 +40,8 @@ internal fun isGalleryIslandVisible(
  * Hysteresis logic:
  * - When at exact top (0, 0), scrolling down is cleared.
  * - When scrolling in progress:
- *     - Scrolling down triggers if item index increases or scroll offset increases by > 15px deadband.
- *     - Scrolling up triggers if item index decreases or scroll offset decreases by > 15px deadband.
+ *     - Downward triggers if item index or scroll offset increases past a 15px deadband.
+ *     - Upward triggers if item index or scroll offset decreases past a 15px deadband.
  * - When scrolling comes to rest (inProgress == false):
  *     - Retains [isScrollingDown] state without toggling, baselining offsets for the next gesture.
  */
@@ -65,13 +68,15 @@ internal class GalleryScrollDirectionTracker(
                 isScrollingDown = true
                 prevIndex = index
                 prevScrollOffset = offset
-            } else if (index < prevIndex || (index == prevIndex && offset < prevScrollOffset - 15)) {
+            } else if (
+                index < prevIndex || (index == prevIndex && offset < prevScrollOffset - 15)
+            ) {
                 isScrollingDown = false
                 prevIndex = index
                 prevScrollOffset = offset
             }
         } else {
-            // When scroll comes to rest away from top, keep isScrollingDown stable to prevent flicker
+            // When scroll rests away from top, keep isScrollingDown stable to prevent flicker.
             prevIndex = index
             prevScrollOffset = offset
         }

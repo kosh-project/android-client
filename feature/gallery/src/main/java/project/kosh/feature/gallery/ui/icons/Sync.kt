@@ -12,10 +12,8 @@ import androidx.compose.ui.unit.dp
 @Suppress("CheckReturnValue")
 public val SyncIcon: ImageVector
   get() {
-    if (_syncIcon != null) {
-      return _syncIcon!!
-    }
-    _syncIcon =
+    _syncIcon?.let { return it }
+    val icon =
       ImageVector.Builder(
           name = "sync",
           defaultWidth = 24.dp,
@@ -98,7 +96,8 @@ public val SyncIcon: ImageVector
           }
         }
         .build()
-    return _syncIcon!!
+    _syncIcon = icon
+    return icon
   }
 
 private var _syncIcon: ImageVector? = null

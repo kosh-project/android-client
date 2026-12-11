@@ -6,7 +6,7 @@ import android.net.Uri
  * Domain representation of an on-device media folder / album discovered via MediaStore.
  *
  * @property bucketId ContentProvider MediaStore bucket identifier.
- * @property displayName Human-readable folder name (e.g. "Camera", "Screenshots", "WhatsApp Images").
+ * @property displayName Human-readable folder name (e.g. "Camera", "Screenshots").
  * @property mediaCount Total number of photos and videos indexed inside this bucket.
  * @property representativeUri Thumbnail URI representing the latest media item in the bucket.
  * @property previewUris Up to 3 latest media URIs used for stacked album card previews.

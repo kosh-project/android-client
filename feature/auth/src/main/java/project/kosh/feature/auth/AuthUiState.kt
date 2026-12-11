@@ -23,8 +23,8 @@ sealed class AuthUiState {
     /**
      * Terminal success state indicating that login or registration completed successfully.
      *
-     * @property isNewRegistration True if account was freshly registered; routes to post-registration setup.
-     * @property recoveryWords Optional 24-word BIP-39 recovery mnemonic generated during registration.
+     * @property isNewRegistration True if freshly registered; routes to post-registration setup.
+     * @property recoveryWords Optional 24-word BIP-39 mnemonic generated during registration.
      */
     data class Success(
         val isNewRegistration: Boolean = false,
@@ -36,7 +36,7 @@ sealed class AuthUiState {
      * KeyStore does not yet contain the unwrapped Master Vault Key.
      *
      * @property token Active bearer token string.
-     * @property wrappedVaultKey 120-character hex string representing the wrapped vault key envelope.
+     * @property wrappedVaultKey 120-character hex string for the wrapped vault key envelope.
      */
     data class VaultUnlockRequired(
         val token: String,

@@ -54,8 +54,10 @@ fun BatchUploadMetricsRow(
             ) {
                 val currentBytes = (animatedProgress * batchState.totalBatchBytes).toLong()
                     .coerceIn(0L, batchState.totalBatchBytes)
+                val bytesSummary =
+                    "${formatBytes(currentBytes)} of ${formatBytes(batchState.totalBatchBytes)}"
                 Text(
-                    text = "${formatBytes(currentBytes)} of ${formatBytes(batchState.totalBatchBytes)}",
+                    text = bytesSummary,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

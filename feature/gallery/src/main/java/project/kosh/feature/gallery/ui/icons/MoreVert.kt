@@ -12,10 +12,8 @@ import androidx.compose.ui.unit.dp
 @Suppress("CheckReturnValue")
 public val MoreVertIcon: ImageVector
   get() {
-    if (_moreVertIcon != null) {
-      return _moreVertIcon!!
-    }
-    _moreVertIcon =
+    _moreVertIcon?.let { return it }
+    val icon =
       ImageVector.Builder(
           name = "MoreVert",
           defaultWidth = 24.dp,
@@ -68,7 +66,8 @@ public val MoreVertIcon: ImageVector
           }
         }
         .build()
-    return _moreVertIcon!!
+    _moreVertIcon = icon
+    return icon
   }
 
 private var _moreVertIcon: ImageVector? = null

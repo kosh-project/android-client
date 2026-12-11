@@ -28,9 +28,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,7 +65,10 @@ fun FolderSelectionBottomSheet(
     onDismiss: () -> Unit,
     thumbnailLoader: EncryptedThumbnailLoader? = null
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+    )
     var selectedBuckets by remember(folders) {
         mutableStateOf(folders.filter { it.isSelectedForSync }.map { it.bucketId }.toSet())
     }
@@ -178,7 +182,11 @@ internal fun FolderSelectionSheetContent(
                     .fillMaxWidth()
                     .weight(1f)
             ) {
-                items(folders, key = { it.bucketId }) { folder ->
+                items(
+                    items = folders,
+                    key = { it.bucketId },
+                    contentType = { "folder" }
+                ) { folder ->
                     val isChecked = selectedBuckets.contains(folder.bucketId)
                     FolderGridCard(
                         folder = folder,
@@ -202,7 +210,11 @@ internal fun FolderSelectionSheetContent(
             Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
             Text(
-                text = if (selectedBuckets.isEmpty()) "Save selection (none)" else "Start syncing (${selectedBuckets.size} folders)",
+                text = if (selectedBuckets.isEmpty()) {
+                    "Save selection (none)"
+                } else {
+                    "Start syncing (${selectedBuckets.size} folders)"
+                },
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 15.sp
             )
@@ -218,9 +230,30 @@ private fun FolderSelectionContentLightPreview() {
     GalleryPreviewTheme(darkTheme = false) {
         FolderSelectionSheetContent(
             folders = listOf(
-                MediaFolder(bucketId = "1", displayName = "Camera", mediaCount = 84, representativeUri = null, previewUris = emptyList(), isSelectedForSync = true),
-                MediaFolder(bucketId = "2", displayName = "Screenshots", mediaCount = 22, representativeUri = null, previewUris = emptyList(), isSelectedForSync = false),
-                MediaFolder(bucketId = "3", displayName = "WhatsApp", mediaCount = 153, representativeUri = null, previewUris = emptyList(), isSelectedForSync = true)
+                MediaFolder(
+                    bucketId = "1",
+                    displayName = "Camera",
+                    mediaCount = 84,
+                    representativeUri = null,
+                    previewUris = emptyList(),
+                    isSelectedForSync = true
+                ),
+                MediaFolder(
+                    bucketId = "2",
+                    displayName = "Screenshots",
+                    mediaCount = 22,
+                    representativeUri = null,
+                    previewUris = emptyList(),
+                    isSelectedForSync = false
+                ),
+                MediaFolder(
+                    bucketId = "3",
+                    displayName = "WhatsApp",
+                    mediaCount = 153,
+                    representativeUri = null,
+                    previewUris = emptyList(),
+                    isSelectedForSync = true
+                )
             ),
             selectedBuckets = setOf("1", "3"),
             isLoading = false,

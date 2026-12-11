@@ -60,7 +60,9 @@ data class SyncFrame(
 ) {
     init {
         require(length >= 0) { "Frame length cannot be negative: $length" }
-        require(length == payload.size) { "Frame length ($length) does not match payload size (${payload.size})" }
+        require(length == payload.size) {
+            "Frame length ($length) does not match payload size (${payload.size})"
+        }
     }
 
     override fun equals(other: Any?): Boolean {

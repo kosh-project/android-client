@@ -127,9 +127,11 @@ fun BatchUploadFloatingBar(
 
                     val percent = (animatedProgress * 100).toInt()
                     Column(modifier = Modifier.weight(1f)) {
+                        val percentText = "${batchState.completedItems}/" +
+                            "${batchState.totalItems} files uploaded ($percent%)"
                         Text(
                             text = if (batchState.totalItems > 0) {
-                                "${batchState.completedItems}/${batchState.totalItems} files uploaded ($percent%)"
+                                percentText
                             } else {
                                 "Uploading to vault ($percent%)"
                             },
@@ -139,8 +141,9 @@ fun BatchUploadFloatingBar(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        val fileName = batchState.currentFileName ?: "Media file"
                         Text(
-                            text = "${batchState.currentFileName ?: "Media file"} • ${batchState.stageDescription}",
+                            text = "$fileName • ${batchState.stageDescription}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -182,7 +185,11 @@ private fun BatchUploadFloatingBarUploadingLightPreview() {
                 totalItems = 5,
                 completedItems = 2,
                 currentFileName = "IMG_20261117_120402.jpg",
-                currentStage = UploadStage.Uploading(progress = 0.45f, bytesSent = 6_930_000L, totalBytes = 15_400_000L),
+                currentStage = UploadStage.Uploading(
+                    progress = 0.45f,
+                    bytesSent = 6_930_000L,
+                    totalBytes = 15_400_000L
+                ),
                 totalBatchBytes = 15_400_000L
             ),
             onDismiss = {}

@@ -15,7 +15,7 @@ class BiometricCancelledException(
 /**
  * Thrown when a FIDO2 / WebAuthn cryptographic ceremony or transport validation fails.
  *
- * Encapsulates KeyStore errors, mathematical verification mismatches, or missing credential records.
+ * Encapsulates KeyStore errors, verification mismatches, or missing credential records.
  *
  * @param message Human-readable error description.
  * @param cause The originating throwable, if available.

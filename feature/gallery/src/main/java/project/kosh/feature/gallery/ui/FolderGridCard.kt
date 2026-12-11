@@ -110,8 +110,19 @@ fun FolderGridCard(
 
                 Surface(
                     shape = CircleShape,
-                    color = if (isChecked) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.4f),
-                    border = BorderStroke(1.5.dp, if (isChecked) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.8f)),
+                    color = if (isChecked) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        Color.Black.copy(alpha = 0.4f)
+                    },
+                    border = BorderStroke(
+                        1.5.dp,
+                        if (isChecked) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            Color.White.copy(alpha = 0.8f)
+                        }
+                    ),
                     modifier = Modifier
                         .padding(6.dp)
                         .size(24.dp)
@@ -175,9 +186,10 @@ internal fun AlbumLargePreview(
         }
     }
 
-    if (bitmap != null) {
+    val loadedBitmap = bitmap
+    if (loadedBitmap != null) {
         Image(
-            bitmap = bitmap!!.asImageBitmap(),
+            bitmap = loadedBitmap.asImageBitmap(),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = modifier.fillMaxSize()

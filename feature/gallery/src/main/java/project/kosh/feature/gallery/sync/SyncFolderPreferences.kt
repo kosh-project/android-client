@@ -1,6 +1,7 @@
 package project.kosh.feature.gallery.sync
 
 import android.content.Context
+import androidx.core.content.edit
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -24,11 +25,11 @@ class SyncFolderPreferences @Inject constructor(
      * Persists the set of MediaStore bucket IDs selected for automatic vault sync.
      */
     fun setEnabledBucketIds(bucketIds: Set<String>) {
-        prefs.edit().putStringSet(KEY_ENABLED_BUCKETS, bucketIds).apply()
+        prefs.edit { putStringSet(KEY_ENABLED_BUCKETS, bucketIds) }
     }
 
     /**
-     * Returns true if the user has already completed the first-time permission and folder setup prompt.
+     * Returns true if the user has completed the initial permission and folder setup prompt.
      */
     fun hasCompletedFolderSetup(): Boolean =
         prefs.getBoolean(KEY_SETUP_COMPLETED, false)
@@ -37,7 +38,7 @@ class SyncFolderPreferences @Inject constructor(
      * Flags that the user has completed or dismissed the initial folder setup sheet.
      */
     fun setFolderSetupCompleted(completed: Boolean) {
-        prefs.edit().putBoolean(KEY_SETUP_COMPLETED, completed).apply()
+        prefs.edit { putBoolean(KEY_SETUP_COMPLETED, completed) }
     }
 
     /**
@@ -53,7 +54,7 @@ class SyncFolderPreferences @Inject constructor(
      * Resets all folder sync selections and onboarding completion state.
      */
     fun reset() {
-        prefs.edit().clear().apply()
+        prefs.edit { clear() }
     }
 
     companion object {

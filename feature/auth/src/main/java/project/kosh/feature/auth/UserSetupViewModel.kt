@@ -5,19 +5,20 @@ import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import project.kosh.core.auth.PasskeyAuthManager
-import project.kosh.core.auth.PasskeyRegisterResult
-import project.kosh.core.model.NetworkResult
 import project.kosh.core.auth.PasskeyLoginResult
+import project.kosh.core.auth.PasskeyRegisterResult
 import project.kosh.core.auth.SessionManager
+import project.kosh.core.model.NetworkResult
 import javax.inject.Inject
 
 /**
- * State representing the progression of passkey enrollment during device setup.
+ * Progression of passkey enrollment during post-registration or post-pairing device setup.
  */
 sealed interface PasskeyEnrollmentState {
     data object Idle : PasskeyEnrollmentState
@@ -27,10 +28,7 @@ sealed interface PasskeyEnrollmentState {
 }
 
 /**
- * ViewModel managing the post-registration device setup and biometric onboarding workflow.
- *
- * @param passkeyAuthManager FIDO2 / WebAuthn coordinator for enrolling platform authenticators.
- * @param sessionManager Session and registration ticket storage provider.
+ * ViewModel driving post-registration and post-pairing hardware passkey onboarding.
  */
 @HiltViewModel
 class UserSetupViewModel @Inject constructor(
@@ -38,10 +36,11 @@ class UserSetupViewModel @Inject constructor(
     private val sessionManager: SessionManager? = null
 ) : ViewModel() {
 
-    private val _deviceNickname = MutableStateFlow(getDefaultDeviceName())
+    private val _deviceNickname = MutableStateFlow(resolveDefaultDeviceName())
     val deviceNickname: StateFlow<String> = _deviceNickname.asStateFlow()
 
-    private val _enrollmentState = MutableStateFlow<PasskeyEnrollmentState>(PasskeyEnrollmentState.Idle)
+    private val _enrollmentState =
+        MutableStateFlow<PasskeyEnrollmentState>(PasskeyEnrollmentState.Idle)
     val enrollmentState: StateFlow<PasskeyEnrollmentState> = _enrollmentState.asStateFlow()
 
     init {
@@ -51,94 +50,104 @@ class UserSetupViewModel @Inject constructor(
                 if (listResult is NetworkResult.Success && listResult.data.isNotEmpty()) {
                     _enrollmentState.value = PasskeyEnrollmentState.Enrolled
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
-                // Ignore initial list error
+                // Non-fatal: user can still enroll cleanly from idle state.
             }
         }
     }
 
+    /**
+     * Updates the user-editable device label stored encrypted with the passkey record.
+     */
     fun updateNickname(newName: String) {
         _deviceNickname.value = newName
     }
 
     /**
-     * Enrolls a biometric passkey for this client using the device nickname.
-     *
-     * Handles both Mode 1 (existing authenticated session) and Mode 2 (dual-mode single-use
-     * registration ticket acquired during device pairing).
-     *
-     * @param activityContext Android activity context required for platform credential prompt.
+     * Enrolls a biometric passkey using either the active session token or a pairing ticket.
      */
     fun enrollPasskey(activityContext: Context) {
         viewModelScope.launch {
             _enrollmentState.value = PasskeyEnrollmentState.Enrolling
-            val nickname = _deviceNickname.value.trim().ifEmpty { getDefaultDeviceName() }
+            val nickname = _deviceNickname.value.trim().ifEmpty { resolveDefaultDeviceName() }
             val regTicket = sessionManager?.getRegistrationTicket()
             val currentToken = sessionManager?.getToken()
 
-            if (currentToken.isNullOrBlank() && !regTicket.isNullOrBlank()) {
-                when (val result = passkeyAuthManager.registerPasskeyWithTicket(activityContext, regTicket, nickname)) {
-                    is PasskeyRegisterResult.Success -> {
-                        sessionManager.clearRegistrationTicket()
-                        when (val loginResult = passkeyAuthManager.loginWithPasskey(activityContext)) {
-                            is PasskeyLoginResult.Success -> {
-                                val vKey = loginResult.masterVaultKey ?: sessionManager?.getVaultKey()
-                                if (vKey != null && sessionManager != null) {
-                                    val accId = sessionManager.computeAccountId(vKey)
-                                    sessionManager.saveLastActiveAccountId(accId)
-                                }
-                                _enrollmentState.value = PasskeyEnrollmentState.Enrolled
-                            }
-                            is PasskeyLoginResult.Cancelled -> {
-                                _enrollmentState.value = PasskeyEnrollmentState.Idle
-                            }
-                            is PasskeyLoginResult.Error -> {
-                                _enrollmentState.value = PasskeyEnrollmentState.Error(loginResult.message)
-                            }
-                        }
-                    }
-                    is PasskeyRegisterResult.Cancelled -> {
-                        _enrollmentState.value = PasskeyEnrollmentState.Idle
-                    }
-                    is PasskeyRegisterResult.Error -> {
-                        _enrollmentState.value = PasskeyEnrollmentState.Error(result.message)
-                    }
+            when {
+                currentToken.isNullOrBlank() && !regTicket.isNullOrBlank() -> {
+                    enrollWithRegistrationTicket(activityContext, regTicket, nickname)
                 }
-            } else if (currentToken.isNullOrBlank() && passkeyAuthManager.hasEnrolledPasskeys()) {
-                // Passkey was already registered (e.g. prompt was cancelled on the subsequent login ceremony); complete sign-in
-                when (val loginResult = passkeyAuthManager.loginWithPasskey(activityContext)) {
-                    is PasskeyLoginResult.Success -> {
-                        val vKey = loginResult.masterVaultKey ?: sessionManager?.getVaultKey()
-                        if (vKey != null && sessionManager != null) {
-                            val accId = sessionManager.computeAccountId(vKey)
-                            sessionManager.saveLastActiveAccountId(accId)
-                        }
-                        _enrollmentState.value = PasskeyEnrollmentState.Enrolled
-                    }
-                    is PasskeyLoginResult.Cancelled -> {
-                        _enrollmentState.value = PasskeyEnrollmentState.Idle
-                    }
-                    is PasskeyLoginResult.Error -> {
-                        _enrollmentState.value = PasskeyEnrollmentState.Error(loginResult.message)
-                    }
+                currentToken.isNullOrBlank() && passkeyAuthManager.hasEnrolledPasskeys() -> {
+                    completePasskeyLogin(activityContext)
                 }
-            } else {
-                when (val result = passkeyAuthManager.registerPasskey(activityContext, nickname)) {
-                    is PasskeyRegisterResult.Success -> {
-                        _enrollmentState.value = PasskeyEnrollmentState.Enrolled
-                    }
-                    is PasskeyRegisterResult.Cancelled -> {
-                        _enrollmentState.value = PasskeyEnrollmentState.Idle
-                    }
-                    is PasskeyRegisterResult.Error -> {
-                        _enrollmentState.value = PasskeyEnrollmentState.Error(result.message)
-                    }
+                else -> {
+                    enrollWithActiveSession(activityContext, nickname)
                 }
             }
         }
     }
 
-    private fun getDefaultDeviceName(): String {
+    private suspend fun enrollWithRegistrationTicket(
+        activityContext: Context,
+        registrationTicket: String,
+        nickname: String
+    ) {
+        val result = passkeyAuthManager.registerPasskeyWithTicket(
+            activityContext = activityContext,
+            registrationTicket = registrationTicket,
+            deviceNickname = nickname
+        )
+        when (result) {
+            is PasskeyRegisterResult.Success -> {
+                sessionManager?.clearRegistrationTicket()
+                completePasskeyLogin(activityContext)
+            }
+            is PasskeyRegisterResult.Cancelled -> {
+                _enrollmentState.value = PasskeyEnrollmentState.Idle
+            }
+            is PasskeyRegisterResult.Error -> {
+                _enrollmentState.value = PasskeyEnrollmentState.Error(result.message)
+            }
+        }
+    }
+
+    private suspend fun enrollWithActiveSession(activityContext: Context, nickname: String) {
+        when (val result = passkeyAuthManager.registerPasskey(activityContext, nickname)) {
+            is PasskeyRegisterResult.Success -> {
+                _enrollmentState.value = PasskeyEnrollmentState.Enrolled
+            }
+            is PasskeyRegisterResult.Cancelled -> {
+                _enrollmentState.value = PasskeyEnrollmentState.Idle
+            }
+            is PasskeyRegisterResult.Error -> {
+                _enrollmentState.value = PasskeyEnrollmentState.Error(result.message)
+            }
+        }
+    }
+
+    private suspend fun completePasskeyLogin(activityContext: Context) {
+        when (val loginResult = passkeyAuthManager.loginWithPasskey(activityContext)) {
+            is PasskeyLoginResult.Success -> {
+                val activeSession = sessionManager
+                val vaultKey = loginResult.masterVaultKey ?: activeSession?.getVaultKey()
+                if (vaultKey != null && activeSession != null) {
+                    val accountId = activeSession.computeAccountId(vaultKey)
+                    activeSession.saveLastActiveAccountId(accountId)
+                }
+                _enrollmentState.value = PasskeyEnrollmentState.Enrolled
+            }
+            is PasskeyLoginResult.Cancelled -> {
+                _enrollmentState.value = PasskeyEnrollmentState.Idle
+            }
+            is PasskeyLoginResult.Error -> {
+                _enrollmentState.value = PasskeyEnrollmentState.Error(loginResult.message)
+            }
+        }
+    }
+
+    private fun resolveDefaultDeviceName(): String {
         val model = Build.MODEL?.trim().orEmpty()
         val manufacturer = Build.MANUFACTURER?.trim().orEmpty()
         val combined = when {

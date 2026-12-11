@@ -30,7 +30,7 @@ object AesGcmEnvelope {
     ): String = wrapKey(masterKey.keyBytes, kek, random)
 
     /**
-     * Wraps a raw 32-byte [rawKey] (such as a file DEK) under [kek] into a 120-character hex string.
+     * Wraps a raw 32-byte [rawKey] (such as a file DEK) under [kek] into a 120-char hex string.
      */
     fun wrapKey(
         rawKey: ByteArray,
@@ -108,7 +108,7 @@ object AesGcmEnvelope {
 
     /**
      * Initializes and returns a [HardwareStreamingAesGcmCipher] configured for streaming encryption
-     * with the specified 32-byte [key] and 12-byte [iv], bypassing Conscrypt's non-streaming heap buffer.
+     * with the specified 32-byte [key] and 12-byte [iv], bypassing Conscrypt's heap buffer.
      */
     fun createStreamingEncryptCipher(key: ByteArray, iv: ByteArray): HardwareStreamingAesGcmCipher {
         return HardwareStreamingAesGcmCipher(key, iv)
@@ -118,7 +118,7 @@ object AesGcmEnvelope {
      * Streams encryption of [inputStream] into [outputStream] via AES-256-GCM.
      * Wire format: [12-byte IV][ciphertext + 16-byte GCM tag]
      *
-     * Streams in chunks of [bufferSize] bytes (default 64 KiB), avoiding full-file heap allocations.
+     * Streams in chunks of [bufferSize] bytes (default 64 KiB), avoiding full-file allocations.
      *
      * @return Total number of bytes written to [outputStream] (IV + ciphertext + tag).
      */
@@ -197,7 +197,8 @@ object AesGcmEnvelope {
     ): ByteArray {
         require(key.size == KEY_SIZE_BYTES) { "Key must be exactly $KEY_SIZE_BYTES bytes" }
         require(envelope.size >= IV_SIZE_BYTES + TAG_SIZE_BYTES) {
-            "Envelope must be at least ${IV_SIZE_BYTES + TAG_SIZE_BYTES} bytes, got ${envelope.size}"
+            "Envelope must be at least ${IV_SIZE_BYTES + TAG_SIZE_BYTES} bytes, " +
+                "got ${envelope.size}"
         }
 
         val iv = envelope.copyOfRange(0, IV_SIZE_BYTES)

@@ -85,14 +85,18 @@ fun PermissionRationaleDialog(
         text = {
             Column {
                 Text(
-                    text = "Kosh is a zero-knowledge private vault. To discover and backup your photos and videos, Kosh requires media access.",
+                    text = "Kosh is a zero-knowledge private vault. To discover and backup your " +
+                        "photos and videos, Kosh requires media access.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = 20.sp
                 )
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    text = "• Photos are never uploaded unencrypted. Each file is encrypted with a unique AES-256-GCM key derived on your device.\n• You will choose exactly which folders (e.g. Camera, WhatsApp, Downloads) sync to your server.",
+                    text = "• Photos are never uploaded unencrypted. Each file is encrypted " +
+                        "with a unique AES-256-GCM key derived on your device.\n" +
+                        "• You will choose exactly which folders (e.g. Camera, WhatsApp, " +
+                        "Downloads) sync to your server.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = 18.sp

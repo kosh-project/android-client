@@ -22,7 +22,8 @@ class LamportClockManager internal constructor(
     initialClock: Long? = null,
     overrideDeviceId: String? = null
 ) {
-    private val prefs: SharedPreferences? = context?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val prefs: SharedPreferences? =
+        context?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val clock = AtomicLong(initialClock ?: prefs?.getLong(KEY_CLOCK, 0L) ?: 0L)
     private val deviceId: String = overrideDeviceId
         ?: prefs?.getString(KEY_DEVICE_ID, null)

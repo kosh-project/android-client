@@ -5,55 +5,35 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
-import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import project.kosh.app.ui.theme.KoshTheme
 import project.kosh.core.auth.AuthRepository
-import project.kosh.core.crypto.IdentityManager
-import project.kosh.feature.auth.AuthScreen
+import project.kosh.core.network.ServerConfigurationStore
 import javax.inject.Inject
 
 /**
- * Single Activity entry point for the Kosh Android application.
+ * Single-Activity entry point for the Kosh Android client.
  *
- * Annotated with [AndroidEntryPoint] to enable dependency injection into the activity context.
- * Responsible for inspecting the device's authentication state on launch and initializing
- * Jetpack Compose UI with edge-to-edge system bar integration.
+ * Resolves the initial navigation destination from session and server-trust state and configures
+ * edge-to-edge system bars before mounting [AppRouter].
  */
 @AndroidEntryPoint
 class MainActivity : FragmentActivity() {
 
-    /**
-     * Injected cryptographic identity manager.
-     */
-    @Inject
-    lateinit var identityManager: IdentityManager
-
-    /**
-     * Injected authentication repository used to verify session persistence on startup.
-     */
     @Inject
     lateinit var authRepo: AuthRepository
 
     @Inject
-    lateinit var serverConfigStore: project.kosh.core.network.ServerConfigurationStore
+    lateinit var serverConfigStore: ServerConfigurationStore
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -69,21 +49,21 @@ class MainActivity : FragmentActivity() {
         requestNetworkPermissions()
 
         val isServerVerified = serverConfigStore.hasConfiguredHost() &&
-                (!serverConfigStore.isTlsEnabled() || serverConfigStore.getPinnedFingerprint() != null)
+            (!serverConfigStore.isTlsEnabled() || serverConfigStore.getPinnedFingerprint() != null)
 
         val startDestination = when {
-            authRepo.isLoggedIn() -> "gallery"
-            authRepo.hasPendingRegistrationTicket() -> "setup"
-            isServerVerified -> "auth"
-            else -> "server_setup"
+            authRepo.isLoggedIn() -> ROUTE_GALLERY
+            authRepo.hasPendingRegistrationTicket() -> ROUTE_SETUP
+            isServerVerified -> ROUTE_AUTH
+            else -> ROUTE_SERVER_SETUP
         }
 
         enableEdgeToEdge()
         setContent {
             KoshTheme {
-                androidx.compose.material3.Surface(
+                Surface(
                     modifier = Modifier.fillMaxSize(),
-                    color = androidx.compose.material3.MaterialTheme.colorScheme.background
+                    color = MaterialTheme.colorScheme.background
                 ) {
                     AppRouter(startDestination)
                 }
@@ -92,47 +72,30 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun requestNetworkPermissions() {
-        val permissions = mutableListOf<String>()
+        val pendingPermissions = mutableListOf<String>()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.NEARBY_WIFI_DEVICES) != PackageManager.PERMISSION_GRANTED) {
-                permissions.add(Manifest.permission.NEARBY_WIFI_DEVICES)
+            val nearbyPermission = Manifest.permission.NEARBY_WIFI_DEVICES
+            if (!isPermissionGranted(nearbyPermission)) {
+                pendingPermissions.add(nearbyPermission)
             }
         }
         val accessLocalNetwork = "android.permission.ACCESS_LOCAL_NETWORK"
-        if (ContextCompat.checkSelfPermission(this, accessLocalNetwork) != PackageManager.PERMISSION_GRANTED) {
-            permissions.add(accessLocalNetwork)
+        if (!isPermissionGranted(accessLocalNetwork)) {
+            pendingPermissions.add(accessLocalNetwork)
         }
-        if (permissions.isNotEmpty()) {
-            permissionLauncher.launch(permissions.toTypedArray())
+        if (pendingPermissions.isNotEmpty()) {
+            permissionLauncher.launch(pendingPermissions.toTypedArray())
         }
     }
 
-    companion object {
-        private const val TAG = "MainActivity"
-    }
-}
+    private fun isPermissionGranted(permission: String): Boolean =
+        ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
 
-/**
- * Preview and greeting composable demonstration.
- *
- * @param name The subject name to greet.
- * @param modifier Composable modifier for layout adjustment.
- */
-@Composable
-fun Greeting(name: String, modifier: Modifier = Modifier) {
-    Text(
-        text = "Hello $name!",
-        modifier = modifier
-    )
-}
-
-/**
- * Compose preview rendering the [Greeting] composable inside [KoshTheme].
- */
-@Preview(showBackground = true)
-@Composable
-fun GreetingPreview() {
-    KoshTheme {
-        Greeting("Android")
+    private companion object {
+        const val TAG = "MainActivity"
+        const val ROUTE_GALLERY = "gallery"
+        const val ROUTE_SETUP = "setup"
+        const val ROUTE_AUTH = "auth"
+        const val ROUTE_SERVER_SETUP = "server_setup"
     }
 }

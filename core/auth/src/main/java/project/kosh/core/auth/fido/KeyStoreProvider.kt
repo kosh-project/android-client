@@ -32,7 +32,7 @@ interface KeyStoreProvider {
     fun getPublicKey(alias: String): ECPublicKey?
 
     /**
-     * Retrieves the hardware-backed private key reference associated with [alias], or null if absent.
+     * Retrieves the hardware-backed private key reference for [alias], or null if absent.
      */
     fun getPrivateKey(alias: String): PrivateKey?
 
@@ -83,7 +83,8 @@ class AndroidKeyStoreProvider @Inject constructor() : KeyStoreProvider {
                     try {
                         specBuilder.setUserAuthenticationParameters(
                             60,
-                            KeyProperties.AUTH_BIOMETRIC_STRONG or KeyProperties.AUTH_DEVICE_CREDENTIAL
+                            KeyProperties.AUTH_BIOMETRIC_STRONG or
+                                KeyProperties.AUTH_DEVICE_CREDENTIAL
                         )
                     } catch (_: Exception) {
                         @Suppress("DEPRECATION")

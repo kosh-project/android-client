@@ -252,10 +252,9 @@ class EncryptedThumbnailLoaderTest {
         val tempFile = File(context.cacheDir, "large_local_test.png").apply { writeBytes(bytes) }
         val uri = android.net.Uri.fromFile(tempFile)
 
-        val result = loader.loadLocalThumbnail(context.contentResolver, uri, "large-123")
-        assertNotNull(result)
+        val result = checkNotNull(loader.loadLocalThumbnail(context.contentResolver, uri, "large-123"))
         // With targetSize = 256, inSampleSize is 4 for 1024px, resulting in <= 256px
-        assertTrue(result!!.width <= 512)
+        assertTrue(result.width <= 512)
         assertTrue(result.height <= 512)
         assertEquals(result, loader.memoryCache.get("large-123"))
 

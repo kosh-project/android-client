@@ -383,8 +383,7 @@ class AuthViewModelTest {
         assertTrue("Expected Success state, but was $state", state is AuthUiState.Success)
         val success = state as AuthUiState.Success
         assertTrue(success.isNewRegistration)
-        assertNotNull(success.recoveryWords)
-        assertEquals(24, success.recoveryWords!!.size)
+        assertEquals(24, checkNotNull(success.recoveryWords).size)
     }
 
     @Test
@@ -418,8 +417,7 @@ class AuthViewModelTest {
         assertTrue("Expected Success state, but was $state", state is AuthUiState.Success)
         val success = state as AuthUiState.Success
         assertTrue(success.isNewRegistration)
-        assertNotNull(success.recoveryWords)
-        assertEquals(24, success.recoveryWords!!.size)
+        assertEquals(24, checkNotNull(success.recoveryWords).size)
         verify(exactly = 0) { mockRepository.logout() }
     }
 
@@ -439,8 +437,7 @@ class AuthViewModelTest {
         assertTrue("Expected Success state, but was $state", state is AuthUiState.Success)
         val success = state as AuthUiState.Success
         assertTrue(success.isNewRegistration)
-        assertNotNull(success.recoveryWords)
-        assertEquals(24, success.recoveryWords!!.size)
+        assertEquals(24, checkNotNull(success.recoveryWords).size)
         verify(exactly = 0) { mockRepository.logout() }
     }
 

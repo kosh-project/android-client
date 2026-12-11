@@ -13,7 +13,7 @@ import kotlinx.serialization.Serializable
  * <timestamp_hex (16 chars)><mac_hex (64 chars)><action (5 or 8 chars)>
  * ```
  * - `timestamp_hex`: 64-bit unsigned Unix timestamp in hexadecimal (16 characters).
- * - `mac_hex`: A 256-bit BLAKE3 HMAC computed by the server over the timestamp, client IP, and action (64 characters).
+ * - `mac_hex`: 256-bit BLAKE3 HMAC over timestamp, client IP, and action (64 hex chars).
  * - `action`: The exact action identifier (`login` or `register`).
  *
  * Expected payload length:

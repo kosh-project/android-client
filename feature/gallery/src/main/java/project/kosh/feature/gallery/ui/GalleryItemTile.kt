@@ -114,7 +114,12 @@ private fun GalleryItemTileImagePlaceholderPreview() {
     GalleryPreviewTheme(darkTheme = false) {
         GalleryItemTile(
             item = MediaWithCryptoDetails(
-                asset = MediaAssetEntity(fileId = "sample-1", mediaType = "image/jpeg", fileSize = 1024L, capturedAt = 1700000000000L),
+                asset = MediaAssetEntity(
+                    fileId = "sample-1",
+                    mediaType = "image/jpeg",
+                    fileSize = 1024L,
+                    capturedAt = 1700000000000L
+                ),
                 cryptoMapping = null
             ),
             thumbnail = null,
@@ -131,7 +136,12 @@ private fun GalleryItemTileVideoPreview() {
     GalleryPreviewTheme(darkTheme = true) {
         GalleryItemTile(
             item = MediaWithCryptoDetails(
-                asset = MediaAssetEntity(fileId = "sample-video", mediaType = "video/mp4", fileSize = 2048000L, capturedAt = 1700000000000L),
+                asset = MediaAssetEntity(
+                    fileId = "sample-video",
+                    mediaType = "video/mp4",
+                    fileSize = 2048000L,
+                    capturedAt = 1700000000000L
+                ),
                 cryptoMapping = null
             ),
             thumbnail = null,
@@ -148,11 +158,20 @@ private fun GalleryItemTileUploadingPreview() {
     GalleryPreviewTheme(darkTheme = true) {
         GalleryItemTile(
             item = MediaWithCryptoDetails(
-                asset = MediaAssetEntity(fileId = "sample-uploading", mediaType = "image/png", fileSize = 512000L, capturedAt = 1700000000000L),
+                asset = MediaAssetEntity(
+                    fileId = "sample-uploading",
+                    mediaType = "image/png",
+                    fileSize = 512000L,
+                    capturedAt = 1700000000000L
+                ),
                 cryptoMapping = null
             ),
             thumbnail = null,
-            uploadStage = UploadStage.Uploading(progress = 0.65f, bytesSent = 332800L, totalBytes = 512000L),
+            uploadStage = UploadStage.Uploading(
+                progress = 0.65f,
+                bytesSent = 332800L,
+                totalBytes = 512000L
+            ),
             onClick = {},
             modifier = Modifier.size(120.dp)
         )

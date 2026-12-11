@@ -85,7 +85,10 @@ fun GalleryTopIslandBar(
         Surface(
             shape = RoundedCornerShape(12.dp),
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+            border = BorderStroke(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            ),
             shadowElevation = 4.dp
         ) {
             Row(
@@ -94,7 +97,11 @@ fun GalleryTopIslandBar(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = if (isSessionActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                    color = if (isSessionActive) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.error
+                    },
                     modifier = Modifier.size(7.dp)
                 ) {}
 

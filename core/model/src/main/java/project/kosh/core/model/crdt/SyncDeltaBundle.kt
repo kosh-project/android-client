@@ -7,7 +7,7 @@ import kotlinx.serialization.protobuf.ProtoNumber
 /**
  * Protocol Buffers wire transmission bundle aggregating an ordered list of Delta-CRDT actions.
  *
- * Sliced to a maximum size of 512 KiB before AEAD encryption and transmission to the Kosh committer.
+ * Sliced to a maximum size of 512 KiB before AEAD encryption and transmission to Kosh committer.
  *
  * @property bundleId Unique identifier for this batch/slice.
  * @property deviceId Originating device ID that generated these mutations.

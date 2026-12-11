@@ -9,11 +9,11 @@ import project.kosh.core.model.MediaCryptoMapping
 import project.kosh.core.model.UploadStatus
 
 /**
- * SQLite Room entity storing cryptographic keys and server Content-Addressable Storage (CAS) mapping.
+ * SQLite Room entity storing cryptographic keys and Content-Addressable Storage (CAS) mapping.
  *
  * Implements Kosh's Zero-Knowledge architecture:
- * - The original unencrypted file hash is tracked ([plaintextSha256]) for local duplicate detection.
- * - The encrypted CAS blob hash ([ciphertextHash]) is populated once the server commits the payload.
+ * - The original plaintext file hash is tracked ([plaintextSha256]) for local deduplication.
+ * - The encrypted CAS blob hash ([ciphertextHash]) is populated after server payload commit.
  * - The asset's Data Encryption Key (DEK) is strictly wrapped under the Master Vault Key
  *   as a 60-byte (120 hex character) AEAD envelope ([wrappedDek]).
  * - Deletion of the parent [MediaAssetEntity] cascades immediately to wipe associated keys.

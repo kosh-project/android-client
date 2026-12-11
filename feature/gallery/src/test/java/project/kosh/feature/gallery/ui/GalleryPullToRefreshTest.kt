@@ -6,27 +6,23 @@ import org.junit.Test
 
 /**
  * Unit tests verifying pull-to-refresh overstretch mechanics, spring dynamics,
- * and Material 3 loading indicator clearance above the gallery layout.
+ * continuous wave amplitude scaling, gesture-to-refresh continuity, and indicator clearance.
  */
 class GalleryPullToRefreshTest {
 
     companion object {
         private const val INDICATOR_MAX_DISTANCE_DP = 80f
-        private const val CONTENT_OVERSTRETCH_MAX_DP = 96f
-        private const val MAX_OVERSTRETCH_CEILING = 1.5f
-        private const val SCALE_FACTOR = 0.06f
+        private const val CONTENT_OVERSTRETCH_MAX_DP =
+            PullToRefreshDefaults.CONTENT_OVERSTRETCH_MAX_DP
+        private const val MAX_OVERSTRETCH_CEILING = PullToRefreshDefaults.MAX_OVERSTRETCH_FRACTION
+        private const val SCALE_FACTOR = PullToRefreshDefaults.OVERSTRETCH_SCALE_FACTOR
     }
 
-    private fun calculateIndicatorBottom(distanceFraction: Float): Float {
-        // In Material 3 IndicatorBox: translationY = distanceFraction * maxDistance - size.height.
-        // The container height is 40dp, so bottom edge is translationY + 40dp = distanceFraction * maxDistance.
-        return distanceFraction.coerceAtLeast(0f) * INDICATOR_MAX_DISTANCE_DP
-    }
+    private fun calculateIndicatorBottom(distanceFraction: Float): Float =
+        distanceFraction.coerceAtLeast(0f) * INDICATOR_MAX_DISTANCE_DP
 
-    private fun calculateContentTranslationY(distanceFraction: Float): Float {
-        val clampedProgress = distanceFraction.coerceIn(0f, MAX_OVERSTRETCH_CEILING)
-        return clampedProgress * CONTENT_OVERSTRETCH_MAX_DP
-    }
+    private fun calculateContentTranslationY(distanceFraction: Float): Float =
+        distanceFraction.coerceIn(0f, MAX_OVERSTRETCH_CEILING) * CONTENT_OVERSTRETCH_MAX_DP
 
     private fun calculateOverstretchScaleY(
         distanceFraction: Float,
@@ -38,36 +34,57 @@ class GalleryPullToRefreshTest {
         return 1f + (clampedProgress * SCALE_FACTOR * relaxation)
     }
 
-    private fun isIndeterminateIndicatorActive(
+    private fun calculateWaveTargets(
+        pullFraction: Float,
         isRefreshing: Boolean,
-        isDismissingAfterRefresh: Boolean
-    ): Boolean {
-        return isRefreshing || isDismissingAfterRefresh
+        isDismissing: Boolean
+    ): PullWaveTargets {
+        val phase = resolvePullWavePhase(
+            distanceFraction = pullFraction,
+            isRefreshing = isRefreshing,
+            isDismissing = isDismissing
+        )
+        return computePullWaveTargets(phase)
+    }
+
+    private fun calculateWavyBarTopClearanceDp(isTopBarVisible: Boolean): Float =
+        if (isTopBarVisible) {
+            PullToRefreshDefaults.TopBarShownClearance.value
+        } else {
+            PullToRefreshDefaults.TopBarHiddenClearance.value
+        }
+
+    private fun calculateWaveCapInsets(
+        widthPx: Float,
+        strokeWidthPx: Float
+    ): Pair<Float, Float> {
+        val capRadius = strokeWidthPx / 2f
+        val startX = capRadius + 1f
+        val endX = (widthPx - capRadius - 1f).coerceAtLeast(startX)
+        return startX to endX
+    }
+
+    private fun calculateHermiteEnvelope(distance: Float, taperDistance: Float): Float {
+        if (taperDistance <= 0f) return 1f
+        val s = (distance / taperDistance).coerceIn(0f, 1f)
+        return s * s * (3f - 2f * s)
     }
 
     @Test
     fun idleState_hasZeroDisplacementAndUnitScale() {
-        val distanceFraction = 0f
-        val indicatorBottom = calculateIndicatorBottom(distanceFraction)
-        val contentY = calculateContentTranslationY(distanceFraction)
-        val scaleY = calculateOverstretchScaleY(distanceFraction, isSyncing = false)
-
-        assertEquals(0f, indicatorBottom, 0.001f)
-        assertEquals(0f, contentY, 0.001f)
-        assertEquals(1f, scaleY, 0.001f)
+        assertEquals(0f, calculateIndicatorBottom(0f), 0.001f)
+        assertEquals(0f, calculateContentTranslationY(0f), 0.001f)
+        assertEquals(1f, calculateOverstretchScaleY(0f, isSyncing = false), 0.001f)
     }
 
     @Test
     fun duringPull_contentTranslationAlwaysExceedsIndicatorBottom() {
-        // At all pull fractions > 0, the content layout must sit strictly below the indicator bottom,
-        // ensuring the M3 loading indicator floats above the layout without occluding grid tiles.
         val pullSteps = listOf(0.1f, 0.25f, 0.5f, 0.75f, 1.0f, 1.25f, 1.5f)
         for (fraction in pullSteps) {
             val indicatorBottom = calculateIndicatorBottom(fraction)
             val contentY = calculateContentTranslationY(fraction)
-
             assertTrue(
-                "Content top ($contentY dp) must be strictly greater than indicator bottom ($indicatorBottom dp) at fraction $fraction",
+                "Content top ($contentY dp) must exceed indicator bottom ($indicatorBottom dp)",
                 contentY > indicatorBottom
             )
         }
@@ -75,112 +92,191 @@ class GalleryPullToRefreshTest {
 
     @Test
     fun refreshingRestingState_providesCleanMarginAboveLayout() {
-        // At threshold (distanceFraction = 1.0), indicator bottom is at 80dp.
-        // Content rests at 96dp, providing exactly 16dp of breathing space above the grid.
-        val distanceFraction = 1.0f
-        val indicatorBottom = calculateIndicatorBottom(distanceFraction)
-        val contentY = calculateContentTranslationY(distanceFraction)
-        val clearance = contentY - indicatorBottom
-
+        val indicatorBottom = calculateIndicatorBottom(1.0f)
+        val contentY = calculateContentTranslationY(1.0f)
         assertEquals(80f, indicatorBottom, 0.001f)
         assertEquals(96f, contentY, 0.001f)
-        assertEquals(16f, clearance, 0.001f)
+        assertEquals(16f, contentY - indicatorBottom, 0.001f)
     }
 
     @Test
     fun pullOvershoot_isClampedAtCeiling() {
-        // Gestures beyond 1.5 ceiling (e.g. 2.0 or 3.0) clamp to prevent excessive downward translation
-        val extremeFraction = 2.5f
-        val contentY = calculateContentTranslationY(extremeFraction)
-        val expectedClampedY = 1.5f * CONTENT_OVERSTRETCH_MAX_DP
-
-        assertEquals(expectedClampedY, contentY, 0.001f)
+        val contentY = calculateContentTranslationY(2.5f)
+        assertEquals(1.5f * CONTENT_OVERSTRETCH_MAX_DP, contentY, 0.001f)
         assertEquals(144f, contentY, 0.001f)
     }
 
     @Test
     fun elasticScale_stretchesDuringPullAndRelaxesWhenSyncingOrDismissing() {
-        // Pulling to threshold stretches vertically to 1.06x
-        val pullScale = calculateOverstretchScaleY(1.0f, isSyncing = false)
-        assertEquals(1.06f, pullScale, 0.001f)
-
-        // Overshoot to 1.5 ceiling stretches to 1.09x
-        val maxPullScale = calculateOverstretchScaleY(1.5f, isSyncing = false)
-        assertEquals(1.09f, maxPullScale, 0.001f)
-
-        // Once sync is triggered, scale relaxes back to 1.0x while translation offset holds
-        val syncingScale = calculateOverstretchScaleY(1.0f, isSyncing = true)
-        assertEquals(1.0f, syncingScale, 0.001f)
-
-        // During post-refresh dismissal collapse, scale also holds at 1.0x (no stretch bounce)
-        val dismissingScale = calculateOverstretchScaleY(0.8f, isSyncing = false, isDismissingAfterRefresh = true)
-        assertEquals(1.0f, dismissingScale, 0.001f)
-    }
-
-    private fun calculateIndicatorStrokeProgress(distanceFraction: Float): Float {
-        val clampedProgress = distanceFraction.coerceIn(0f, MAX_OVERSTRETCH_CEILING)
-        return (clampedProgress / 1.0f).coerceIn(0f, 1f)
-    }
-
-    private fun calculateIndicatorAlpha(
-        distanceFraction: Float,
-        isRefreshing: Boolean,
-        isDismissingAfterRefresh: Boolean = false,
-        isAnimating: Boolean = false
-    ): Float {
-        val clampedProgress = distanceFraction.coerceIn(0f, MAX_OVERSTRETCH_CEILING)
-        return when {
-            isRefreshing -> 1f
-            isDismissingAfterRefresh -> 0f
-            isAnimating -> 0f
-            clampedProgress > 0.05f -> (clampedProgress * 2.5f).coerceIn(0f, 1f)
-            else -> 0f
-        }
-    }
-
-    @Test
-    fun pullDown_drawsStrokeProgressProportionallyWithStretch() {
-        assertEquals(0f, calculateIndicatorStrokeProgress(0f), 0.001f)
-        assertEquals(0.25f, calculateIndicatorStrokeProgress(0.25f), 0.001f)
-        assertEquals(0.5f, calculateIndicatorStrokeProgress(0.5f), 0.001f)
-        assertEquals(0.75f, calculateIndicatorStrokeProgress(0.75f), 0.001f)
-        assertEquals(1.0f, calculateIndicatorStrokeProgress(1.0f), 0.001f)
-        assertEquals(1.0f, calculateIndicatorStrokeProgress(1.5f), 0.001f)
+        assertEquals(1.06f, calculateOverstretchScaleY(1.0f, isSyncing = false), 0.001f)
+        assertEquals(1.09f, calculateOverstretchScaleY(1.5f, isSyncing = false), 0.001f)
+        assertEquals(1.0f, calculateOverstretchScaleY(1.0f, isSyncing = true), 0.001f)
+        assertEquals(
+            1.0f,
+            calculateOverstretchScaleY(0.8f, isSyncing = false, isDismissingAfterRefresh = true),
+            0.001f
+        )
     }
 
     @Test
     fun indicatorAlpha_fadesInDuringPull_holdsDuringRefresh_fadesOutOnCollapse() {
-        // Resting: fully transparent
-        assertEquals(0f, calculateIndicatorAlpha(0f, isRefreshing = false), 0.001f)
-
-        // Pull down 0.2: smoothly faded in (0.2 * 2.5 = 0.5)
-        assertEquals(0.5f, calculateIndicatorAlpha(0.2f, isRefreshing = false), 0.001f)
-
-        // Threshold reached (1.0): fully visible
-        assertEquals(1.0f, calculateIndicatorAlpha(1.0f, isRefreshing = false), 0.001f)
-
-        // In refresh mode: held at 1.0
-        assertEquals(1.0f, calculateIndicatorAlpha(1.0f, isRefreshing = true), 0.001f)
-
-        // Exactly when refresh ends at 1.0f: immediately targets 0.0f fade out
-        assertEquals(0f, calculateIndicatorAlpha(1.0f, isRefreshing = false, isDismissingAfterRefresh = true, isAnimating = true), 0.001f)
-
-        // Mid-collapse at 0.5f: still targets 0.0f
-        assertEquals(0f, calculateIndicatorAlpha(0.5f, isRefreshing = false, isDismissingAfterRefresh = true, isAnimating = true), 0.001f)
-
-        // User releases before threshold without refreshing (cancelled pull): immediately fades out
-        assertEquals(0f, calculateIndicatorAlpha(0.5f, isRefreshing = false, isDismissingAfterRefresh = false, isAnimating = true), 0.001f)
+        assertEquals(
+            0f,
+            calculateWaveTargets(0f, isRefreshing = false, isDismissing = false).alpha,
+            0.001f
+        )
+        assertEquals(
+            0.5f,
+            calculateWaveTargets(0.2f, isRefreshing = false, isDismissing = false).alpha,
+            0.001f
+        )
+        assertEquals(
+            1.0f,
+            calculateWaveTargets(1.0f, isRefreshing = false, isDismissing = false).alpha,
+            0.001f
+        )
+        assertEquals(
+            1.0f,
+            calculateWaveTargets(1.0f, isRefreshing = true, isDismissing = false).alpha,
+            0.001f
+        )
+        assertEquals(
+            0f,
+            calculateWaveTargets(1.0f, isRefreshing = false, isDismissing = true).alpha,
+            0.001f
+        )
     }
 
     @Test
-    fun indeterminateMode_remainsActiveThroughoutRefreshAndCollapseToPreventDeterminateReversion() {
-        // Pulling down: not indeterminate mode (uses determinate arc)
-        assertTrue(!isIndeterminateIndicatorActive(isRefreshing = false, isDismissingAfterRefresh = false))
+    fun waveAmplitude_scalesLinearlyFromFlatToMaxDuringPull() {
+        val expected = listOf(
+            0f to 0f,
+            0.25f to 0.25f,
+            0.5f to 0.5f,
+            0.75f to 0.75f,
+            1.0f to 1.0f,
+            1.25f to 1.25f,
+            1.5f to 1.5f,
+            2.5f to 1.5f
+        )
+        for ((pull, amp) in expected) {
+            assertEquals(
+                amp,
+                calculateWaveTargets(pull, isRefreshing = false, isDismissing = false).amplitude,
+                0.001f
+            )
+        }
+    }
 
-        // Active refresh: indeterminate spinner active
-        assertTrue(isIndeterminateIndicatorActive(isRefreshing = true, isDismissingAfterRefresh = false))
+    @Test
+    fun waveAmplitude_holdsAtMaxDuringRefresh_flattensOnDismissal() {
+        assertEquals(
+            1.0f,
+            calculateWaveTargets(0f, isRefreshing = true, isDismissing = false).amplitude,
+            0.001f
+        )
+        assertEquals(
+            0f,
+            calculateWaveTargets(1.0f, isRefreshing = true, isDismissing = true).amplitude,
+            0.001f
+        )
+    }
 
-        // Post-refresh collapse: indeterminate spinner remains active while fading out
-        assertTrue(isIndeterminateIndicatorActive(isRefreshing = false, isDismissingAfterRefresh = true))
+    @Test
+    fun barHeight_bloomsProportionallyWithPull_andShrinksToZeroOnDismissal() {
+        assertEquals(
+            0f,
+            calculateWaveTargets(0f, isRefreshing = false, isDismissing = false).heightDp,
+            0.001f
+        )
+        assertEquals(
+            4f,
+            calculateWaveTargets(0.015f, isRefreshing = false, isDismissing = false).heightDp,
+            0.2f
+        )
+        assertEquals(
+            10f,
+            calculateWaveTargets(0.5f, isRefreshing = false, isDismissing = false).heightDp,
+            0.001f
+        )
+        assertEquals(
+            16f,
+            calculateWaveTargets(1.0f, isRefreshing = false, isDismissing = false).heightDp,
+            0.001f
+        )
+        assertEquals(
+            19f,
+            calculateWaveTargets(1.25f, isRefreshing = false, isDismissing = false).heightDp,
+            0.001f
+        )
+        assertEquals(
+            22f,
+            calculateWaveTargets(1.5f, isRefreshing = false, isDismissing = false).heightDp,
+            0.001f
+        )
+        assertEquals(
+            22f,
+            calculateWaveTargets(2.5f, isRefreshing = false, isDismissing = false).heightDp,
+            0.001f
+        )
+        assertEquals(
+            16f,
+            calculateWaveTargets(0f, isRefreshing = true, isDismissing = false).heightDp,
+            0.001f
+        )
+        assertEquals(
+            0f,
+            calculateWaveTargets(1.0f, isRefreshing = true, isDismissing = true).heightDp,
+            0.001f
+        )
+    }
+
+    @Test
+    fun overstretchReleaseToRefresh_preservesContinuousTransitionTargets() {
+        val pulling = calculateWaveTargets(1.5f, isRefreshing = false, isDismissing = false)
+        assertEquals(1.5f, pulling.amplitude, 0.001f)
+        assertEquals(22f, pulling.heightDp, 0.001f)
+        assertEquals(1.0f, pulling.alpha, 0.001f)
+
+        val refreshing = calculateWaveTargets(1.5f, isRefreshing = true, isDismissing = false)
+        assertEquals(1.0f, refreshing.amplitude, 0.001f)
+        assertEquals(16f, refreshing.heightDp, 0.001f)
+        assertEquals(1.0f, refreshing.alpha, 0.001f)
+
+        // Release never resets opacity below 1.0 while transitioning from overstretch to refresh.
+        assertEquals(pulling.alpha, refreshing.alpha, 0.001f)
+        assertTrue(refreshing.amplitude > 0f && refreshing.amplitude < pulling.amplitude)
+        assertTrue(refreshing.heightDp > 0f && refreshing.heightDp < pulling.heightDp)
+    }
+
+    @Test
+    fun wavyProgressBarClearance_avoidsOverlapWithTopIslandBar() {
+        val clearanceWithIsland = calculateWavyBarTopClearanceDp(isTopBarVisible = true)
+        assertTrue(
+            "Wavy bar top clearance ($clearanceWithIsland dp) must exceed island bottom (48 dp)",
+            clearanceWithIsland >= 52f
+        )
+        val clearanceScrolled = calculateWavyBarTopClearanceDp(isTopBarVisible = false)
+        assertEquals(4f, clearanceScrolled, 0.001f)
+    }
+
+    @Test
+    fun waveCapInsets_guaranteeFullSemicircularCapsWithoutViewportClipping() {
+        val widthPx = 800f
+        val strokeWidthPx = 12f
+        val capRadius = strokeWidthPx / 2f
+        val (startX, endX) = calculateWaveCapInsets(widthPx, strokeWidthPx)
+
+        assertTrue("Left cap boundary must not be clipped", startX - capRadius >= 0f)
+        assertTrue("Right cap boundary must not be clipped", endX + capRadius <= widthPx)
+    }
+
+    @Test
+    fun hermiteEnvelope_anchorsEndpointsToCenterline_andReachesFullUnitWaveInBody() {
+        val taperDistance = 40f
+        assertEquals(0f, calculateHermiteEnvelope(0f, taperDistance), 0.001f)
+        assertEquals(0.5f, calculateHermiteEnvelope(20f, taperDistance), 0.001f)
+        assertEquals(1.0f, calculateHermiteEnvelope(40f, taperDistance), 0.001f)
+        assertEquals(1.0f, calculateHermiteEnvelope(100f, taperDistance), 0.001f)
     }
 }

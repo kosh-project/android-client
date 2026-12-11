@@ -13,12 +13,12 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Hardware-backed secure persistence store for server connection topology and TLS certificate pinning.
+ * Hardware-backed secure store for server connection topology and TLS certificate pinning.
  *
  * Persists the server host address, port, TLS activation state, and 32-byte SHA-256 certificate
  * fingerprint using [EncryptedSharedPreferences] backed by AndroidKeyStore.
  *
- * Also maintains an in-memory [StateFlow] providing real-time reactive updates to OkHttp interceptors,
+ * Also maintains an in-memory [StateFlow] delivering reactive updates to OkHttp interceptors,
  * [KoshPinnedTrustManager], and UI pairing flows.
  *
  * @param prefs Storage provider for persisting encrypted configuration values.
@@ -114,7 +114,8 @@ class ServerConfigurationStore(
         pinnedCertFingerprintSha256: ByteArray? = null,
         resolvedIp: String? = KoshDns.getResolvedIp(host)
     ) {
-        val effectiveIp = (resolvedIp ?: KoshDns.getResolvedIp(host))?.takeUnless { it.startsWith("fe80:", ignoreCase = true) }
+        val effectiveIp = (resolvedIp ?: KoshDns.getResolvedIp(host))
+            ?.takeUnless { it.startsWith("fe80:", ignoreCase = true) }
         prefs.edit {
             putString(KEY_HOST, host)
             putInt(KEY_PORT, port)
@@ -267,7 +268,7 @@ class ServerConfigurationStore(
 
         /**
          * Creates an [EncryptedSharedPreferences] instance backed by AES-256-GCM.
-         * Falls back to standard private preferences if Keystore or encryption initialization fails.
+         * Falls back to private preferences if Keystore or encryption initialization fails.
          */
         @Suppress("DEPRECATION")
         fun createEncryptedSharedPreferences(context: Context): SharedPreferences {

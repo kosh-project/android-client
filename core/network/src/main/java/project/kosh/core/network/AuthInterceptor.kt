@@ -5,11 +5,11 @@ import okhttp3.Response
 import javax.inject.Inject
 
 /**
- * OkHttp [Interceptor] responsible for injecting bearer authentication credentials into outgoing HTTP requests.
+ * OkHttp [Interceptor] injecting bearer authentication credentials into outgoing HTTP requests.
  *
  * This interceptor is wired exclusively into the authenticated OkHttpClient ([AuthOkHttpClient]).
- * Unauthenticated endpoints (such as `/api/auth/challenge`, `/api/auth/login`, and `/api/auth/register`)
- * use [PublicOkHttpClient] and bypass this interceptor to avoid transmitting invalid or stale tokens.
+ * Unauthenticated endpoints (`/api/auth/challenge`, `/api/auth/login`, `/api/auth/register`)
+ * use [PublicOkHttpClient] and bypass this interceptor to avoid sending invalid/stale tokens.
  *
  * When an active session exists, this interceptor appends the structured 118-byte bearer token
  * via the standard `Authorization: Bearer <token>` header, satisfying the server's stateless
@@ -22,7 +22,7 @@ class AuthInterceptor @Inject constructor(
 ) : Interceptor {
 
     /**
-     * Intercepts the outgoing OkHttp request chain, inspecting [TokenProvider] for a valid session token.
+     * Inspects [TokenProvider] for an active session token on the outgoing OkHttp request chain.
      *
      * If a token is present, appends the `Authorization: Bearer <token>` header to the request.
      * If no token is available, proceeds with the unmodified request.

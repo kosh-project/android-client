@@ -39,23 +39,21 @@ annotation class AuthOkHttpClient
  *
  * ### Architectural Architecture: Dual-Client Design
  * The network architecture maintains two distinct HTTP client pipelines:
- * 1. **Public Client ([PublicOkHttpClient]):** Dedicated to anonymous authentication flows (challenge requests,
- *    registration, login). It does not hold token interceptors, preventing stale or invalid bearer headers
- *    from reaching unauthenticated server endpoints.
- * 2. **Authenticated Client ([AuthOkHttpClient]):** Inherits socket pools and TLS settings from the public
- *    client but layers on [AuthInterceptor] to inject the 118-byte bearer token for vault transactions.
+ * 1. **Public Client ([PublicOkHttpClient]):** Dedicated to anonymous auth flows (challenge,
+ *    registration, login) with no token interceptor so stale headers never leak.
+ * 2. **Authenticated Client ([AuthOkHttpClient]):** Shares socket pools and TLS state from the
+ *    public client while adding [AuthInterceptor] for the 118-byte bearer token.
  *
  * ### Transport Security & Dynamic Routing
  * OkHttp instances are configured with:
- * - [DynamicHostInterceptor] to rewrite outgoing requests to the active host, port, and scheme from [ServerConfigurationStore].
- * - [KoshPinnedTrustManager] via [SSLSocketFactory] to pin the server's self-signed X.509 certificate SHA-256 fingerprint.
- * - Permissive hostname verifier to support self-signed certificates bound to RFC 1918 private LAN IP addresses.
+ * - [DynamicHostInterceptor] rewriting outgoing requests to the active [ServerConfigurationStore].
+ * - [KoshPinnedTrustManager] via [SSLSocketFactory] pinning the server's X.509 SHA-256 leaf hash.
+ * - Permissive hostname verifier for self-signed certs bound to RFC 1918 private LAN IPs.
  *
  * ### Hardware Realities & Heap Protection
- * The logging interceptor is explicitly configured with [HttpLoggingInterceptor.Level.HEADERS].
- * Setting this to `Level.BODY` is strictly forbidden because it forces OkHttp to buffer entire request and
- * response bodies into Java heap memory. In a personal cloud client handling multi-gigabyte Content-Addressable
- * Storage (CAS) payloads, `Level.BODY` causes immediate `java.lang.OutOfMemoryError` crashes on Android.
+ * Logging is fixed to [HttpLoggingInterceptor.Level.HEADERS]. Setting `Level.BODY` is forbidden
+ * because it buffers entire request/response payloads on the JVM heap, causing immediate
+ * `OutOfMemoryError` crashes on multi-gigabyte Content-Addressable Storage (CAS) transfers.
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -64,11 +62,10 @@ object NetworkModule {
     /**
      * Provides the singleton unauthenticated [OkHttpClient].
      *
-     * Configured with dynamic endpoint routing, TOFU certificate pinning, 15-second connect timeout,
-     * and 30-second read/write timeouts.
+     * Configured with dynamic endpoint routing, TOFU pinning, 15s connect, and 30s I/O timeouts.
      *
-     * @param dynamicHostInterceptor Interceptor dynamically rewriting requests to the active server endpoint.
-     * @param trustManager Custom X509TrustManager validating peer leaf certificates against pinned fingerprints.
+     * @param dynamicHostInterceptor Interceptor rewriting requests to the active server endpoint.
+     * @param trustManager Custom X509TrustManager validating leaf certificates against pins.
      * @return The configured base [OkHttpClient].
      */
     @Provides
@@ -100,7 +97,7 @@ object NetworkModule {
     /**
      * Provides the singleton authenticated [OkHttpClient].
      *
-     * Extends [publicClient] via [OkHttpClient.newBuilder] to share connection pooling, thread executors,
+     * Extends [publicClient] via [OkHttpClient.newBuilder] to share connection pools and executors
      * and TLS state while appending [AuthInterceptor] for session token management.
      *
      * @param publicClient The base unauthenticated client.

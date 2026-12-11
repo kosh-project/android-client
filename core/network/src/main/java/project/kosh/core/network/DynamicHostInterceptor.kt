@@ -10,8 +10,8 @@ import javax.inject.Singleton
  * of all outgoing HTTP requests using the active configuration from [ServerConfigurationStore].
  *
  * This allows the client to adapt seamlessly to DHCP IP address changes, mDNS service resolution,
- * and user switching between local network (`192.168.x.x`), emulator bridge (`10.0.2.2`), and HTTPS/HTTP
- * modes without having to recreate the OkHttp connection pool or TLS socket factories.
+ * Adapts seamlessly to DHCP IP changes, mDNS resolution, and user switches between LAN
+ * (`192.168.x.x`), emulator bridge (`10.0.2.2`), and HTTPS/HTTP without recreating pools.
  *
  * @param serverConfigStore Store providing the active server network endpoint.
  */

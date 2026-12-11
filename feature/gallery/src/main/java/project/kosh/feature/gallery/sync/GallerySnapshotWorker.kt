@@ -66,7 +66,8 @@ class GallerySnapshotWorker @JvmOverloads constructor(
 
         val masterKey = authRepository.getVaultKey() ?: return@withContext Result.retry()
 
-        when (val result = snapshotSyncManager.createAndUploadSnapshot(masterKey, SyncNamespace.GALLERY)) {
+        val result = snapshotSyncManager.createAndUploadSnapshot(masterKey, SyncNamespace.GALLERY)
+        when (result) {
             is NetworkResult.Success -> Result.success()
             is NetworkResult.Failure -> Result.retry()
         }

@@ -175,7 +175,7 @@ class InternalFidoAuthenticatorTest {
             // First enroll a credential
             val regChallenge = createSampleRegistrationChallenge()
             val regResult = authenticator.registerCredential(activity, regChallenge) as JsonObject
-            val enrolledCredId = regResult["id"]!!.jsonPrimitive.content
+            val enrolledCredId = checkNotNull(regResult["id"]).jsonPrimitive.content
 
             // Now execute assertion login
             val loginChallenge = createSampleLoginChallenge()
@@ -253,7 +253,7 @@ class InternalFidoAuthenticatorTest {
     fun `deleteCredential deletes key and record when given Base64URL ID`() = runBlocking {
         val regChallenge = createSampleRegistrationChallenge()
         val regResult = authenticator.registerCredential(activity, regChallenge) as JsonObject
-        val enrolledCredId = regResult["id"]!!.jsonPrimitive.content
+        val enrolledCredId = checkNotNull(regResult["id"]).jsonPrimitive.content
 
         assertEquals(1, authenticator.getAllCredentials().size)
         authenticator.deleteCredential(enrolledCredId)
@@ -266,13 +266,12 @@ class InternalFidoAuthenticatorTest {
     fun `deleteCredential deletes key and record when given Hex ID from server`() = runBlocking {
         val regChallenge = createSampleRegistrationChallenge()
         val regResult = authenticator.registerCredential(activity, regChallenge) as JsonObject
-        val enrolledCredId = regResult["id"]!!.jsonPrimitive.content
+        val enrolledCredId = checkNotNull(regResult["id"]).jsonPrimitive.content
 
-        val hexId = InternalFidoAuthenticator.base64UrlToHex(enrolledCredId)
-        assertNotNull(hexId)
+        val hexId = checkNotNull(InternalFidoAuthenticator.base64UrlToHex(enrolledCredId))
 
         assertEquals(1, authenticator.getAllCredentials().size)
-        authenticator.deleteCredential(hexId!!)
+        authenticator.deleteCredential(hexId)
 
         assertEquals(0, authenticator.getAllCredentials().size)
         io.mockk.verify(atLeast = 1) { keyStoreProvider.deleteKey("kosh_passkey_$enrolledCredId") }
@@ -282,9 +281,9 @@ class InternalFidoAuthenticatorTest {
     fun `authenticateCredential finds matching credential when allowCredentials contains Hex ID`() = runBlocking {
         val regChallenge = createSampleRegistrationChallenge()
         val regResult = authenticator.registerCredential(activity, regChallenge) as JsonObject
-        val enrolledCredId = regResult["id"]!!.jsonPrimitive.content
+        val enrolledCredId = checkNotNull(regResult["id"]).jsonPrimitive.content
 
-        val hexId = InternalFidoAuthenticator.base64UrlToHex(enrolledCredId)!!
+        val hexId = checkNotNull(InternalFidoAuthenticator.base64UrlToHex(enrolledCredId))
 
         val loginChallengeJson = buildJsonObject {
             put("publicKey", buildJsonObject {

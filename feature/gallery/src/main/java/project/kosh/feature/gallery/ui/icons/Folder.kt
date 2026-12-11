@@ -12,10 +12,8 @@ import androidx.compose.ui.unit.dp
 @Suppress("CheckReturnValue")
 public val FolderIcon: ImageVector
   get() {
-    if (_folderIcon != null) {
-      return _folderIcon!!
-    }
-    _folderIcon =
+    _folderIcon?.let { return it }
+    val icon =
       ImageVector.Builder(
           name = "folder",
           defaultWidth = 24.dp,
@@ -69,7 +67,8 @@ public val FolderIcon: ImageVector
           }
         }
         .build()
-    return _folderIcon!!
+    _folderIcon = icon
+    return icon
   }
 
 private var _folderIcon: ImageVector? = null

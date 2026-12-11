@@ -141,11 +141,11 @@ private fun StackedThumbnailCard(
     uri: Uri,
     loader: EncryptedThumbnailLoader?,
     rotationDegrees: Float,
+    elevation: Dp,
+    modifier: Modifier = Modifier,
     offsetX: Dp = 0.dp,
     offsetY: Dp = 0.dp,
-    elevation: Dp,
-    hasBorder: Boolean = false,
-    modifier: Modifier = Modifier
+    hasBorder: Boolean = false
 ) {
     val context = LocalContext.current
     var bitmap by remember(uri, loader) {
@@ -182,9 +182,10 @@ private fun StackedThumbnailCard(
         },
         color = MaterialTheme.colorScheme.surfaceVariant
     ) {
-        if (bitmap != null) {
+        val loadedBitmap = bitmap
+        if (loadedBitmap != null) {
             Image(
-                bitmap = bitmap!!.asImageBitmap(),
+                bitmap = loadedBitmap.asImageBitmap(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()

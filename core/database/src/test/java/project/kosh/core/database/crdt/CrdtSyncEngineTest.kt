@@ -270,9 +270,8 @@ class CrdtSyncEngineTest {
         engine.applyRemoteAction(deleteAction)
 
         // Tombstone must be in DB
-        val tombstone = db.mediaAssetDao().getAnyAssetById("file-never-seen")
-        assertNotNull(tombstone)
-        assertTrue(tombstone!!.isDeleted)
+        val tombstone = checkNotNull(db.mediaAssetDao().getAnyAssetById("file-never-seen"))
+        assertTrue(tombstone.isDeleted)
         assertEquals(50L, tombstone.lamportClock)
 
         // Now an older AssetCreate arrives with clock 40
@@ -292,9 +291,8 @@ class CrdtSyncEngineTest {
         engine.applyRemoteAction(createAction)
 
         // Asset must NOT be resurrected; tombstone must remain
-        val afterCreate = db.mediaAssetDao().getAnyAssetById("file-never-seen")
-        assertNotNull(afterCreate)
-        assertTrue(afterCreate!!.isDeleted)
+        val afterCreate = checkNotNull(db.mediaAssetDao().getAnyAssetById("file-never-seen"))
+        assertTrue(afterCreate.isDeleted)
         assertEquals(50L, afterCreate.lamportClock)
         assertNull(db.mediaAssetDao().getAssetById("file-never-seen"))
     }

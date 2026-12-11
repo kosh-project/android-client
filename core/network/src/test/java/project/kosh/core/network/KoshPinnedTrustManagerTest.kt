@@ -47,7 +47,8 @@ class KoshPinnedTrustManagerTest {
             trustManager.checkServerTrusted(arrayOf(attackerCert), "ECDHE_RSA")
         }
 
-        assertTrue(exception.message!!.contains("Certificate pinning failed! Potential MitM attack"))
+        val msg = checkNotNull(exception.message)
+        assertTrue(msg.contains("Certificate pinning failed! Potential MitM attack"))
     }
 
     @Test
@@ -72,7 +73,7 @@ class KoshPinnedTrustManagerTest {
         val exception = assertThrows(CertificateException::class.java) {
             trustManager.checkServerTrusted(arrayOf(mockCert), "RSA")
         }
-        assertTrue(exception.message!!.contains("No certificate fingerprint pinned"))
+        assertTrue(checkNotNull(exception.message).contains("No certificate fingerprint pinned"))
     }
 
     @Test
@@ -84,7 +85,7 @@ class KoshPinnedTrustManagerTest {
         val exception = assertThrows(CertificateException::class.java) {
             trustManager.checkServerTrusted(arrayOf(mockCert), "RSA")
         }
-        assertTrue(exception.message!!.contains("Invalid pinned fingerprint length"))
+        assertTrue(checkNotNull(exception.message).contains("Invalid pinned fingerprint length"))
     }
 
     @Test

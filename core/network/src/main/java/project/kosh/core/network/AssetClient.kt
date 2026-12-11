@@ -1,16 +1,13 @@
 package project.kosh.core.network
 
 import android.content.ContentResolver
-import android.net.Network
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
-import okhttp3.Dispatcher
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import project.kosh.core.model.AssetCursor
@@ -26,80 +23,39 @@ import javax.inject.Singleton
 /**
  * Network client responsible for Content-Addressable Storage (CAS) binary asset transfer.
  *
- * Communicates with the protected `/api/v1` routes on the Kosh Axum server.
- * Injected with [AuthOkHttpClient] to ensure that every request automatically includes
- * the active 118-byte bearer token via [AuthInterceptor].
+ * Communicates with the protected `/api/v1` routes on the Kosh Axum server using
+ * [AuthOkHttpClient] so every request includes the active bearer token via [AuthInterceptor].
  *
- * Implements zero-copy streaming invariants to handle large media files without exhausting
- * Android process memory or violating the backend's strict `fallocate(2)` requirements.
- *
- * @param client The authenticated OkHttp client instance.
+ * Enforces zero-copy chunked streaming for uploads and downloads to respect Android heap
+ * limits and the backend's `fallocate(2)` `Content-Length` requirement.
  */
 @Singleton
 class AssetClient @Inject constructor(
     @AuthOkHttpClient private val client: OkHttpClient,
     private val serverConfigStore: ServerConfigurationStore
 ) {
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = HttpCallExecutor.defaultJson
 
-    private fun getBaseUrl(): String = "${serverConfigStore.getBaseUrl()}/api/v1"
+    private fun apiV1BaseUrl(): String = "${serverConfigStore.getBaseUrl()}/api/v1"
 
     /**
-     * Uploads a binary asset from an Android content [Uri] to the server CAS vault.
-     *
-     * Streams data in 64 KiB chunks via [StreamingUriRequestBody] to `POST /api/v1/upload/{tag.id}`.
-     * Declares exact `Content-Length` via [ContentResolver] to satisfy the backend's `fallocate(2)`
-     * contiguous disk block pre-allocation on spinning mechanical storage.
-     *
-     * @param contentResolver The Android resolver used to open the asset input stream.
-     * @param uri The content [Uri] of the file to be uploaded.
-     * @param tag The [AssetTag] specifying the destination storage tier (e.g. [AssetTag.GALLERY_ITEM]).
-     * @param originalFileName Synthetic or original file name passed via the `X-File-Name` header.
-     * @return [NetworkResult.Success] containing the response string on successful upload,
-     *   or [NetworkResult.Failure] describing the error.
+     * Streams a binary asset from an Android content [Uri] to `POST /api/v1/upload/{tag.id}`.
      */
     suspend fun uploadAsset(
         contentResolver: ContentResolver,
-        uri : Uri,
+        uri: Uri,
         tag: AssetTag,
         originalFileName: String
     ): NetworkResult<String> = withContext(Dispatchers.IO) {
-        val baseUrl = getBaseUrl()
         val requestBody = StreamingUriRequestBody(contentResolver, uri)
-
-        val request = Request.Builder()
-            .url("$baseUrl/upload/${tag.id}")
-            .addHeader("X-File-Name", originalFileName)
-            .post(requestBody)
-            .build()
-
-        try {
-            client.newCall(request).execute().use { response ->
-                val bodyText = response.body.string()
-                if (!response.isSuccessful) {
-                    return@use NetworkResult.fromHttp(response.code, bodyText)
-                }
-
-                val uploadResponse = json.decodeFromString<UploadResponse>(bodyText)
-                val hash = uploadResponse.hash
-
-                if (!uploadResponse.isSuccess || hash == null) {
-                    return@use NetworkResult.fromHttp(500, bodyText)
-                }
-
-                NetworkResult.Success(hash)
-            }
-        } catch (e: Exception) {
-            NetworkResult.fromThrowable(e)
-        }
+        executeUpload(tag, originalFileName, requestBody)
     }
 
     /**
-     * Uploads media directly from an Android content [Uri] to the server CAS vault,
-     * encrypting with [dek] on the fly in 64 KiB chunks via [StreamingEncryptedRequestBody].
+     * Streams and AES-256-GCM encrypts media from [uri] on the fly in 64 KiB chunks.
      *
-     * Declares exact Content-Length up front (`plaintextSize + 28L`) and reports real-time
-     * byte upload progress to [onProgress].
+     * Declares exact ciphertext `Content-Length` (`plaintextSize + 28`) up front and
+     * emits byte-level upload progress via [onProgress].
      */
     suspend fun uploadEncryptedUri(
         contentResolver: ContentResolver,
@@ -110,45 +66,18 @@ class AssetClient @Inject constructor(
         plaintextSize: Long,
         onProgress: ((bytesWritten: Long, totalBytes: Long) -> Unit)? = null
     ): NetworkResult<String> = withContext(Dispatchers.IO) {
-        val baseUrl = getBaseUrl()
-        val streamingBody = StreamingEncryptedRequestBody.fromUri(
+        val requestBody = StreamingEncryptedRequestBody.fromUri(
             contentResolver = contentResolver,
             uri = uri,
             dek = dek,
             plaintextSize = plaintextSize,
             onProgress = onProgress
         )
-        val requestBody = streamingBody
-
-        val request = Request.Builder()
-            .url("$baseUrl/upload/${tag.id}")
-            .addHeader("X-File-Name", originalFileName)
-            .post(requestBody)
-            .build()
-
-        try {
-            client.newCall(request).execute().use { response ->
-                val bodyText = response.body.string()
-                if (!response.isSuccessful) {
-                    return@use NetworkResult.fromHttp(response.code, bodyText)
-                }
-
-                val uploadResponse = json.decodeFromString<UploadResponse>(bodyText)
-                val hash = uploadResponse.hash
-
-                if (!uploadResponse.isSuccess || hash == null) {
-                    return@use NetworkResult.fromHttp(500, bodyText)
-                }
-
-                NetworkResult.Success(hash)
-            }
-        } catch (e: Exception) {
-            NetworkResult.fromThrowable(e)
-        }
+        executeUpload(tag, originalFileName, requestBody)
     }
 
     /**
-     * Uploads in-memory encrypted bytes directly to the server CAS vault.
+     * Uploads in-memory encrypted bytes to `POST /api/v1/upload/{tag.id}`.
      */
     suspend fun uploadBytes(
         bytes: ByteArray,
@@ -156,39 +85,14 @@ class AssetClient @Inject constructor(
         originalFileName: String,
         onProgress: ((bytesWritten: Long, totalBytes: Long) -> Unit)? = null
     ): NetworkResult<String> = withContext(Dispatchers.IO) {
-        val baseUrl = getBaseUrl()
-        val rawBody = bytes.toRequestBody("application/octet-stream".toMediaType())
-        val requestBody = if (onProgress != null) ProgressRequestBody(rawBody, onProgress) else rawBody
-
-        val request = Request.Builder()
-            .url("$baseUrl/upload/${tag.id}")
-            .addHeader("X-File-Name", originalFileName)
-            .post(requestBody)
-            .build()
-
-        try {
-            client.newCall(request).execute().use { response ->
-                val bodyText = response.body.string()
-                if (!response.isSuccessful) {
-                    return@use NetworkResult.fromHttp(response.code, bodyText)
-                }
-
-                val uploadResponse = json.decodeFromString<UploadResponse>(bodyText)
-                val hash = uploadResponse.hash
-
-                if (!uploadResponse.isSuccess || hash == null) {
-                    return@use NetworkResult.fromHttp(500, bodyText)
-                }
-
-                NetworkResult.Success(hash)
-            }
-        } catch (e: Exception) {
-            NetworkResult.fromThrowable(e)
-        }
+        val rawBody = bytes.toRequestBody(HttpCallExecutor.OCTET_STREAM_MEDIA_TYPE)
+        val requestBody =
+            if (onProgress != null) ProgressRequestBody(rawBody, onProgress) else rawBody
+        executeUpload(tag, originalFileName, requestBody)
     }
 
     /**
-     * Uploads an encrypted file directly to the server CAS vault.
+     * Streams an encrypted [file] directly from disk to `POST /api/v1/upload/{tag.id}`.
      */
     suspend fun uploadFile(
         file: File,
@@ -196,115 +100,59 @@ class AssetClient @Inject constructor(
         originalFileName: String,
         onProgress: ((bytesWritten: Long, totalBytes: Long) -> Unit)? = null
     ): NetworkResult<String> = withContext(Dispatchers.IO) {
-        val baseUrl = getBaseUrl()
-        val rawBody = file.asRequestBody("application/octet-stream".toMediaType())
-        val requestBody = if (onProgress != null) ProgressRequestBody(rawBody, onProgress) else rawBody
-
-        val request = Request.Builder()
-            .url("$baseUrl/upload/${tag.id}")
-            .addHeader("X-File-Name", originalFileName)
-            .post(requestBody)
-            .build()
-
-        try {
-            client.newCall(request).execute().use { response ->
-                val bodyText = response.body.string()
-                if (!response.isSuccessful) {
-                    return@use NetworkResult.fromHttp(response.code, bodyText)
-                }
-
-                val uploadResponse = json.decodeFromString<UploadResponse>(bodyText)
-                val hash = uploadResponse.hash
-
-                if (!uploadResponse.isSuccess || hash == null) {
-                    return@use NetworkResult.fromHttp(500, bodyText)
-                }
-
-                NetworkResult.Success(hash)
-            }
-        } catch (e: Exception) {
-            NetworkResult.fromThrowable(e)
-        }
+        val rawBody = file.asRequestBody(HttpCallExecutor.OCTET_STREAM_MEDIA_TYPE)
+        val requestBody =
+            if (onProgress != null) ProgressRequestBody(rawBody, onProgress) else rawBody
+        executeUpload(tag, originalFileName, requestBody)
     }
 
     /**
-     * Downloads a binary asset from the server CAS vault identified by its BLAKE3 content hash.
-     *
-     * Performs an HTTP GET request to `GET /api/v1/assets/{hash}` and streams the response body
-     * directly to a cache file using zero-copy streaming, avoiding full-file buffering on the heap.
-     *
-     * @param hash The 64-character lowercase hex BLAKE3 content hash of the requested asset.
-     * @param tag The [AssetTag] category of the asset.
-     * @param cacheDir The destination directory where the restored file should be written.
-     * @return [NetworkResult.Success] containing the downloaded [File],
-     *   or [NetworkResult.Failure] if the asset cannot be retrieved.
+     * Streams an encrypted CAS asset identified by its 64-hex BLAKE3 [hash] into
+     * [destinationFile] using a 64 KiB copy buffer.
      */
     suspend fun downloadAsset(
         hash: String,
         destinationFile: File
-    ): NetworkResult<File> = withContext(Dispatchers.IO){
-        val baseUrl = getBaseUrl()
+    ): NetworkResult<File> = withContext(Dispatchers.IO) {
         val request = Request.Builder()
-            .url("$baseUrl/assets/$hash")
+            .url("${apiV1BaseUrl()}/assets/$hash")
             .get()
             .build()
 
-        try {
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    return@use NetworkResult.fromHttp(response.code, response.body.string())
+        HttpCallExecutor.execute(client, request) { response ->
+            response.body.byteStream().use { inputStream ->
+                FileOutputStream(destinationFile).use { outputStream ->
+                    inputStream.copyTo(outputStream, BUFFER_SIZE_BYTES)
                 }
-
-                response.body.byteStream().use { inputStream ->
-                    FileOutputStream(destinationFile).use { outputStream ->
-                        inputStream.copyTo(outputStream, 64 * 1024)
-                    }
-                }
-
-                NetworkResult.Success(destinationFile)
             }
-        } catch (e : Exception) {
-            NetworkResult.fromThrowable(e)
+            NetworkResult.Success(destinationFile)
         }
     }
 
     /**
-     * Downloads an encrypted binary blob directly into memory from the server CAS vault.
-     *
-     * @param hash The 64-character lowercase hex BLAKE3 content hash of the requested asset.
-     * @return [NetworkResult.Success] containing the downloaded byte array,
-     *   or [NetworkResult.Failure] if the asset cannot be retrieved.
+     * Downloads a compact encrypted CAS blob (e.g. thumbnail or snapshot) into memory.
      */
-    suspend fun downloadBlob(
-        hash: String
-    ): NetworkResult<ByteArray> = withContext(Dispatchers.IO) {
-        val baseUrl = getBaseUrl()
-        val request = Request.Builder()
-            .url("$baseUrl/assets/$hash")
-            .get()
-            .build()
+    suspend fun downloadBlob(hash: String): NetworkResult<ByteArray> =
+        withContext(Dispatchers.IO) {
+            val request = Request.Builder()
+                .url("${apiV1BaseUrl()}/assets/$hash")
+                .get()
+                .build()
 
-        try {
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    return@use NetworkResult.fromHttp(response.code, response.body.string())
-                }
-
-                val bytes = response.body.bytes()
-                NetworkResult.Success(bytes)
+            HttpCallExecutor.execute(client, request) { response ->
+                NetworkResult.Success(response.body.bytes())
             }
-        } catch (e: Exception) {
-            NetworkResult.fromThrowable(e)
         }
-    }
 
+    /**
+     * Lists CAS asset metadata using keyset pagination (`GET /api/v1/assets`).
+     */
     suspend fun listAssets(
         tag: AssetTag,
         limit: Int = 50,
         cursor: AssetCursor? = null
     ): NetworkResult<AssetPage> = withContext(Dispatchers.IO) {
-        val baseUrl = getBaseUrl()
-        val urlBuilder = "$baseUrl/assets".toHttpUrl()
+        val urlBuilder = "${apiV1BaseUrl()}/assets".toHttpUrl()
             .newBuilder()
             .addQueryParameter("tag", tag.id.toString())
             .addQueryParameter("limit", limit.toString())
@@ -320,44 +168,46 @@ class AssetClient @Inject constructor(
             .get()
             .build()
 
-        try {
-            client.newCall(request).execute().use { response ->
-                val bodyText = response.body.string()
-                if (!response.isSuccessful) {
-                    return@use NetworkResult.fromHttp(response.code, bodyText)
-                }
-
-                val page = json.decodeFromString<AssetPage>(bodyText)
-                NetworkResult.Success(page)
-            }
-        } catch (e : Exception) {
-            NetworkResult.fromThrowable(e)
-        }
+        HttpCallExecutor.executeJson(client, request, AssetPage.serializer(), json)
     }
 
-    suspend fun deleteAsset(
-        hash: String
-    ) : NetworkResult<Unit> = withContext(Dispatchers.IO) {
-        val baseUrl = getBaseUrl()
+    /**
+     * Deletes a CAS asset by its 64-hex BLAKE3 [hash] (`DELETE /api/v1/assets/{hash}`).
+     */
+    suspend fun deleteAsset(hash: String): NetworkResult<Unit> =
+        withContext(Dispatchers.IO) {
+            val request = Request.Builder()
+                .url("${apiV1BaseUrl()}/assets/$hash")
+                .delete()
+                .build()
+
+            HttpCallExecutor.executeUnit(client, request)
+        }
+
+    private fun executeUpload(
+        tag: AssetTag,
+        originalFileName: String,
+        requestBody: RequestBody
+    ): NetworkResult<String> {
         val request = Request.Builder()
-            .url("$baseUrl/assets/$hash")
-            .delete()
+            .url("${apiV1BaseUrl()}/upload/${tag.id}")
+            .addHeader("X-File-Name", originalFileName)
+            .post(requestBody)
             .build()
 
-        try {
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    return@use NetworkResult.fromHttp(response.code, response.body.string())
-                }
-
-                NetworkResult.Success(Unit)
+        return HttpCallExecutor.execute(client, request) { response ->
+            val bodyText = response.body.string()
+            val uploadResponse = json.decodeFromString<UploadResponse>(bodyText)
+            val hash = uploadResponse.hash
+            if (!uploadResponse.isSuccess || hash == null) {
+                NetworkResult.fromHttp(500, bodyText)
+            } else {
+                NetworkResult.Success(hash)
             }
-        } catch (e : Exception) {
-            NetworkResult.fromThrowable(e)
         }
     }
+
+    private companion object {
+        private const val BUFFER_SIZE_BYTES = 64 * 1024
+    }
 }
-
-
-
-

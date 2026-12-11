@@ -1,12 +1,12 @@
 package project.kosh.core.network
 
 /**
- * Immutable configuration model representing the active server connection topology and security parameters.
+ * Immutable configuration model for the active server connection topology and security parameters.
  *
- * @property host Hostname, IPv4, or IPv6 address of the server (e.g. `10.0.2.2`, `192.168.1.150`, `kosh-server.local`).
+ * @property host Hostname, IPv4, or IPv6 address (e.g. `10.0.2.2`, `192.168.1.150`, `kosh.local`).
  * @property port TCP port on which the server listener is running (canonical default: 6969).
  * @property useTls Whether to establish an encrypted TLS (HTTPS) transport or unencrypted HTTP.
- * @property pinnedCertFingerprintSha256 The 32-byte SHA-256 fingerprint of the server's leaf certificate for TOFU pinning.
+ * @property pinnedCertFingerprintSha256 32-byte SHA-256 leaf cert fingerprint for TOFU pinning.
  */
 data class ServerConfig(
     val host: String = DEFAULT_HOST,
@@ -17,12 +17,12 @@ data class ServerConfig(
     init {
         require(port in 1..65535) { "Port must be in range 1..65535, got $port" }
         require(pinnedCertFingerprintSha256 == null || pinnedCertFingerprintSha256.size == 32) {
-            "Certificate fingerprint must be exactly 32 bytes, got ${pinnedCertFingerprintSha256?.size}"
+            "Certificate fingerprint must be 32 bytes, got ${pinnedCertFingerprintSha256?.size}"
         }
     }
 
     /**
-     * Resolves scheme, host, and port into an HTTP/HTTPS root base URL (e.g. `https://192.168.1.150:6969`).
+     * Resolves scheme, host, and port into a root base URL (`https://192.168.1.150:6969`).
      * Formats IPv6 addresses with RFC 3986 square brackets if not already enclosed.
      */
     val baseUrl: String
@@ -39,7 +39,7 @@ data class ServerConfig(
         get() = pinnedCertFingerprintSha256?.joinToString("") { "%02x".format(it) }
 
     /**
-     * Base64-encoded SHA-256 certificate fingerprint formatted as `sha256/<base64>`, or null if unpinned.
+     * Base64 SHA-256 certificate fingerprint as `sha256/<base64>`, or null if unpinned.
      */
     val fingerprintBase64: String?
         get() = pinnedCertFingerprintSha256?.let {
@@ -57,9 +57,11 @@ data class ServerConfig(
         if (port != other.port) return false
         if (useTls != other.useTls) return false
         if (pinnedCertFingerprintSha256 != null) {
-            if (other.pinnedCertFingerprintSha256 == null) return false
-            if (!pinnedCertFingerprintSha256.contentEquals(other.pinnedCertFingerprintSha256)) return false
-        } else if (other.pinnedCertFingerprintSha256 != null) return false
+            val otherFp = other.pinnedCertFingerprintSha256 ?: return false
+            if (!pinnedCertFingerprintSha256.contentEquals(otherFp)) return false
+        } else if (other.pinnedCertFingerprintSha256 != null) {
+            return false
+        }
 
         return true
     }

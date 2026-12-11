@@ -170,7 +170,7 @@ class DevicePairingManagerTest {
             states.add(state)
             if (state is PairingState.Ready) {
                 val parsedQr = json.decodeFromString<PairingQrPayload>(state.qrPayloadJson)
-                interceptedRxPubKeyHex = parsedQr.publicKeyHex!!
+                interceptedRxPubKeyHex = checkNotNull(parsedQr.publicKeyHex)
                 assertEquals("c7m9x4b2", parsedQr.mailboxId)
                 assertEquals(64, parsedQr.publicKeyHex?.length)
                 assertEquals("192.168.1.100", parsedQr.host)
@@ -489,5 +489,20 @@ class DevicePairingManagerTest {
         val result = devicePairingManager.fulfillSenderWithCode("short")
         assertTrue(result is NetworkResult.Failure)
         assertTrue((result as NetworkResult.Failure).userMessage.contains("must be 8 characters"))
+    }
+
+    @Test
+    fun `startJoinFlow emits PoW failure without issuing duplicate challenge request`() = runBlocking {
+        coEvery { authClient.fetchChallenge("register") } returns NetworkResult.fromHttp(
+            503,
+            "Service Unavailable"
+        )
+
+        val states = devicePairingManager.startJoinFlow(mailboxId = "c7m9x4b2").toList()
+
+        assertEquals(1, states.size)
+        val error = states.single() as PairingState.Error
+        assertTrue(error.message.contains("Failed to fetch Proof-of-Work challenge"))
+        io.mockk.coVerify(exactly = 1) { authClient.fetchChallenge("register") }
     }
 }

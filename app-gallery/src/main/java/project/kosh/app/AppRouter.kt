@@ -13,12 +13,12 @@ import project.kosh.feature.gallery.GalleryScreen
  * Primary Jetpack Compose navigation host for the application.
  *
  * Configures the navigation graph between feature destinations:
- * - `"server_setup"`: Locates the server via mDNS/manual input and performs TOFU certificate verification.
+ * - `"server_setup"`: Locates the server via mDNS/manual input and performs TOFU verification.
  * - `"auth"`: Renders [AuthScreen] for passkey sign in, registration, or phrase recovery.
  * - `"setup"`: Post-registration onboarding and passkey enrollment.
  * - `"gallery"`: Media vault and CAS operations.
  *
- * @param startDestination The initial route name evaluated from server configuration and login state.
+ * @param startDestination Initial route evaluated from server config and login state.
  */
 @Composable
 fun AppRouter(startDestination: String) {

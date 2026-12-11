@@ -25,7 +25,7 @@ object KoshDns : Dns {
     private val dynamicMappings = ConcurrentHashMap<String, String>()
 
     /**
-     * Registers a known IP address mapping for a hostname or LAN domain (e.g. `kosh.local` -> `192.168.1.5`).
+     * Registers a known IP mapping for a hostname or LAN domain (`kosh.local` -> `192.168.1.5`).
      */
     fun setAddress(hostname: String, ipAddress: String) {
         val cleanHost = hostname.trim().lowercase()
@@ -53,7 +53,11 @@ object KoshDns : Dns {
     fun getResolvedIp(hostname: String): String? {
         val cleanHost = hostname.trim().lowercase()
         return dynamicMappings[cleanHost]
-            ?: if (cleanHost.endsWith(".local")) dynamicMappings[cleanHost.removeSuffix(".local")] else null
+            ?: if (cleanHost.endsWith(".local")) {
+                dynamicMappings[cleanHost.removeSuffix(".local")]
+            } else {
+                null
+            }
     }
 
     /**

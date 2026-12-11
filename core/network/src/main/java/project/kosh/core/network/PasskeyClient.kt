@@ -2,8 +2,6 @@ package project.kosh.core.network
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -17,17 +15,10 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Low-level HTTP network client for FIDO2 / WebAuthn passkey authentication and credential management.
+ * Low-level HTTP client for FIDO2 / WebAuthn passkey ceremonies and credential management.
  *
- * Implements communication with backend passkey endpoints:
- * - Unauthenticated Discoverable Sign-in: `POST /api/auth/passkey/login/...` via [PublicOkHttpClient].
- * - Authenticated Credential Lifecycle: `POST|GET|DELETE /api/v1/auth/passkey/...` via [AuthOkHttpClient].
- *
- * All operations execute within [Dispatchers.IO] and return classified [NetworkResult] instances.
- *
- * @param publicClient The unauthenticated OkHttp client instance without bearer token injection.
- * @param authClient The authenticated OkHttp client instance injecting session bearer tokens.
- * @param serverConfigStore Dynamic server endpoint configuration store.
+ * - Unauthenticated discoverable sign-in & ticket-backed registration use [publicClient].
+ * - Authenticated credential listing, enrollment, and revocation use [authClient].
  */
 @Singleton
 class PasskeyClient @Inject constructor(
@@ -35,282 +26,141 @@ class PasskeyClient @Inject constructor(
     @AuthOkHttpClient private val authClient: OkHttpClient,
     private val serverConfigStore: ServerConfigurationStore
 ) {
-    private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = HttpCallExecutor.defaultJson
 
-    private fun getApiBaseUrl(): String = "${serverConfigStore.getBaseUrl()}/api"
-    private fun getV1BaseUrl(): String = "${serverConfigStore.getBaseUrl()}/api/v1"
+    private fun apiBaseUrl(): String = "${serverConfigStore.getBaseUrl()}/api"
+    private fun apiV1BaseUrl(): String = "${serverConfigStore.getBaseUrl()}/api/v1"
 
-    /**
-     * Initiates discoverable passkey authentication ceremony.
-     *
-     * Issues an unauthenticated HTTP POST request to `/api/auth/passkey/login/start`.
-     *
-     * @return [NetworkResult.Success] containing [PasskeyChallengeResponse] on 200 OK, or [NetworkResult.Failure].
-     */
-    suspend fun startLogin(): NetworkResult<PasskeyChallengeResponse> = withContext(Dispatchers.IO) {
-        try {
-            val url = "${getApiBaseUrl()}/auth/passkey/login/start"
+    /** Initiates discoverable passkey login (`POST /api/auth/passkey/login/start`). */
+    suspend fun startLogin(): NetworkResult<PasskeyChallengeResponse> =
+        withContext(Dispatchers.IO) {
             val request = Request.Builder()
-                .url(url)
-                .post("{}".toRequestBody(jsonMediaType))
+                .url("${apiBaseUrl()}/auth/passkey/login/start")
+                .post("{}".toRequestBody(HttpCallExecutor.JSON_MEDIA_TYPE))
                 .build()
 
-            publicClient.newCall(request).execute().use { response ->
-                val body = response.body.string()
-                if (response.isSuccessful) {
-                    NetworkResult.Success(json.decodeFromString<PasskeyChallengeResponse>(body))
-                } else {
-                    NetworkResult.fromHttp(response.code, body)
-                }
-            }
-        } catch (e: Exception) {
-            NetworkResult.fromThrowable(e)
+            HttpCallExecutor.executeJson(
+                publicClient,
+                request,
+                PasskeyChallengeResponse.serializer(),
+                json
+            )
         }
+
+    /** Completes discoverable passkey login (`POST /api/auth/passkey/login/finish`). */
+    suspend fun finishLogin(
+        request: PasskeyLoginFinishRequest
+    ): NetworkResult<AuthResponse> = withContext(Dispatchers.IO) {
+        val jsonBody = json.encodeToString(PasskeyLoginFinishRequest.serializer(), request)
+        val httpRequest = Request.Builder()
+            .url("${apiBaseUrl()}/auth/passkey/login/finish")
+            .post(jsonBody.toRequestBody(HttpCallExecutor.JSON_MEDIA_TYPE))
+            .build()
+
+        HttpCallExecutor.executeJson(publicClient, httpRequest, AuthResponse.serializer(), json)
     }
 
     /**
-     * Completes discoverable passkey authentication ceremony.
-     *
-     * Issues an unauthenticated HTTP POST request to `/api/auth/passkey/login/finish`.
-     *
-     * @param request Payload containing the challenge ID and WebAuthn authenticator assertion response.
-     * @return [NetworkResult.Success] containing [AuthResponse] with bearer token and wrapped vault key, or [NetworkResult.Failure].
+     * Initiates authenticated passkey registration (`POST /api/v1/auth/passkey/register/start`).
      */
-    suspend fun finishLogin(request: PasskeyLoginFinishRequest): NetworkResult<AuthResponse> =
-        withContext(Dispatchers.IO) {
-            try {
-                val url = "${getApiBaseUrl()}/auth/passkey/login/finish"
-                val jsonBody = json.encodeToString(PasskeyLoginFinishRequest.serializer(), request)
-                val requestBody = jsonBody.toRequestBody(jsonMediaType)
+    suspend fun startRegistration(
+        token: String? = null
+    ): NetworkResult<PasskeyChallengeResponse> = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url("${apiV1BaseUrl()}/auth/passkey/register/start")
+            .withOptionalBearer(token)
+            .post("{}".toRequestBody(HttpCallExecutor.JSON_MEDIA_TYPE))
+            .build()
 
-                val httpRequest = Request.Builder()
-                    .url(url)
-                    .post(requestBody)
-                    .build()
-
-                publicClient.newCall(httpRequest).execute().use { response ->
-                    val body = response.body.string()
-                    if (response.isSuccessful) {
-                        NetworkResult.Success(json.decodeFromString<AuthResponse>(body))
-                    } else {
-                        NetworkResult.fromHttp(response.code, body)
-                    }
-                }
-            } catch (e: Exception) {
-                NetworkResult.fromThrowable(e)
-            }
-        }
+        HttpCallExecutor.executeJson(
+            authClient,
+            request,
+            PasskeyChallengeResponse.serializer(),
+            json
+        )
+    }
 
     /**
-     * Initiates authenticated passkey registration ceremony for the active user.
-     *
-     * Issues an authenticated HTTP POST request to `/api/v1/auth/passkey/register/start`.
-     *
-     * @param token Optional explicit bearer token. If null, relies on [AuthOkHttpClient]'s [AuthInterceptor].
-     * @return [NetworkResult.Success] containing [PasskeyChallengeResponse] on 200 OK, or [NetworkResult.Failure].
-     */
-    suspend fun startRegistration(token: String? = null): NetworkResult<PasskeyChallengeResponse> =
-        withContext(Dispatchers.IO) {
-            try {
-                val url = "${getV1BaseUrl()}/auth/passkey/register/start"
-                val requestBuilder = Request.Builder()
-                    .url(url)
-                    .post("{}".toRequestBody(jsonMediaType))
-
-                if (!token.isNullOrBlank()) {
-                    requestBuilder.header("Authorization", "Bearer $token")
-                }
-
-                authClient.newCall(requestBuilder.build()).execute().use { response ->
-                    val body = response.body.string()
-                    if (response.isSuccessful) {
-                        NetworkResult.Success(json.decodeFromString<PasskeyChallengeResponse>(body))
-                    } else {
-                        NetworkResult.fromHttp(response.code, body)
-                    }
-                }
-            } catch (e: Exception) {
-                NetworkResult.fromThrowable(e)
-            }
-        }
-
-    /**
-     * Completes authenticated passkey registration ceremony.
-     *
-     * Issues an authenticated HTTP POST request to `/api/v1/auth/passkey/register/finish`.
-     *
-     * @param request Payload containing the challenge ID, authenticator attestation, and client-encrypted device label.
-     * @param token Optional explicit bearer token.
-     * @return [NetworkResult.Success] on HTTP 201 Created, or [NetworkResult.Failure].
+     * Completes authenticated passkey registration (`POST /api/v1/auth/passkey/register/finish`).
      */
     suspend fun finishRegistration(
         request: PasskeyRegisterFinishRequest,
         token: String? = null
     ): NetworkResult<Unit> = withContext(Dispatchers.IO) {
-        try {
-            val url = "${getV1BaseUrl()}/auth/passkey/register/finish"
-            val jsonBody = json.encodeToString(PasskeyRegisterFinishRequest.serializer(), request)
-            val requestBody = jsonBody.toRequestBody(jsonMediaType)
+        val jsonBody = json.encodeToString(PasskeyRegisterFinishRequest.serializer(), request)
+        val httpRequest = Request.Builder()
+            .url("${apiV1BaseUrl()}/auth/passkey/register/finish")
+            .withOptionalBearer(token)
+            .post(jsonBody.toRequestBody(HttpCallExecutor.JSON_MEDIA_TYPE))
+            .build()
 
-            val requestBuilder = Request.Builder()
-                .url(url)
-                .post(requestBody)
-
-            if (!token.isNullOrBlank()) {
-                requestBuilder.header("Authorization", "Bearer $token")
-            }
-
-            authClient.newCall(requestBuilder.build()).execute().use { response ->
-                if (response.isSuccessful) {
-                    NetworkResult.Success(Unit)
-                } else {
-                    val body = response.body.string()
-                    NetworkResult.fromHttp(response.code, body)
-                }
-            }
-        } catch (e: Exception) {
-            NetworkResult.fromThrowable(e)
-        }
+        HttpCallExecutor.executeUnit(authClient, httpRequest)
     }
 
-    /**
-     * Initiates passkey registration ceremony using an ephemeral single-use registration ticket.
-     *
-     * Route: `POST /api/auth/passkey/register/start` (unauthenticated, authorized via `registration_ticket`).
-     *
-     * @param ticket 64-hex-character single-use registration ticket received from device pairing.
-     * @return [NetworkResult.Success] containing [PasskeyChallengeResponse], or [NetworkResult.Failure].
-     */
-    suspend fun startRegistrationWithTicket(ticket: String): NetworkResult<PasskeyChallengeResponse> =
-        withContext(Dispatchers.IO) {
-            try {
-                val cleanTicket = ticket.trim()
-                val url = "${getApiBaseUrl()}/auth/passkey/register/start"
-                val request = Request.Builder()
-                    .url(url)
-                    .header("Authorization", "Bearer $cleanTicket")
-                    .header("X-Registration-Ticket", cleanTicket)
-                    .post("{}".toRequestBody(jsonMediaType))
-                    .build()
+    /** Initiates passkey registration using a single-use pairing [ticket]. */
+    suspend fun startRegistrationWithTicket(
+        ticket: String
+    ): NetworkResult<PasskeyChallengeResponse> = withContext(Dispatchers.IO) {
+        val cleanTicket = ticket.trim()
+        val request = Request.Builder()
+            .url("${apiBaseUrl()}/auth/passkey/register/start")
+            .header("Authorization", "Bearer $cleanTicket")
+            .header("X-Registration-Ticket", cleanTicket)
+            .post("{}".toRequestBody(HttpCallExecutor.JSON_MEDIA_TYPE))
+            .build()
 
-                publicClient.newCall(request).execute().use { response ->
-                    val body = response.body.string()
-                    if (response.isSuccessful) {
-                        NetworkResult.Success(json.decodeFromString<PasskeyChallengeResponse>(body))
-                    } else {
-                        NetworkResult.fromHttp(response.code, body)
-                    }
-                }
-            } catch (e: Exception) {
-                NetworkResult.fromThrowable(e)
-            }
-        }
+        HttpCallExecutor.executeJson(
+            publicClient,
+            request,
+            PasskeyChallengeResponse.serializer(),
+            json
+        )
+    }
 
-    /**
-     * Completes passkey registration ceremony using an ephemeral single-use registration ticket.
-     *
-     * Route: `POST /api/auth/passkey/register/finish` (unauthenticated, authorized via `registration_ticket`).
-     *
-     * @param request Payload containing the challenge ID, authenticator attestation, and client-encrypted device label.
-     * @param ticket 64-hex-character single-use registration ticket. The server atomically consumes the ticket.
-     * @return [NetworkResult.Success] on HTTP 201 Created, or [NetworkResult.Failure].
-     */
+    /** Completes passkey registration using a single-use pairing [ticket]. */
     suspend fun finishRegistrationWithTicket(
         request: PasskeyRegisterFinishRequest,
         ticket: String
     ): NetworkResult<Unit> = withContext(Dispatchers.IO) {
-        try {
-            val cleanTicket = ticket.trim()
-            val url = "${getApiBaseUrl()}/auth/passkey/register/finish"
-            val jsonBody = json.encodeToString(PasskeyRegisterFinishRequest.serializer(), request)
-            val requestBody = jsonBody.toRequestBody(jsonMediaType)
+        val cleanTicket = ticket.trim()
+        val jsonBody = json.encodeToString(PasskeyRegisterFinishRequest.serializer(), request)
+        val httpRequest = Request.Builder()
+            .url("${apiBaseUrl()}/auth/passkey/register/finish")
+            .header("Authorization", "Bearer $cleanTicket")
+            .header("X-Registration-Ticket", cleanTicket)
+            .post(jsonBody.toRequestBody(HttpCallExecutor.JSON_MEDIA_TYPE))
+            .build()
 
-            val requestBuilder = Request.Builder()
-                .url(url)
-                .header("Authorization", "Bearer $cleanTicket")
-                .header("X-Registration-Ticket", cleanTicket)
-                .post(requestBody)
+        HttpCallExecutor.executeUnit(publicClient, httpRequest)
+    }
 
-            publicClient.newCall(requestBuilder.build()).execute().use { response ->
-                if (response.isSuccessful) {
-                    NetworkResult.Success(Unit)
-                } else {
-                    val body = response.body.string()
-                    NetworkResult.fromHttp(response.code, body)
-                }
-            }
-        } catch (e: Exception) {
-            NetworkResult.fromThrowable(e)
+    /** Lists all enrolled passkeys for the caller (`GET /api/v1/auth/passkey`). */
+    suspend fun listPasskeys(
+        token: String? = null
+    ): NetworkResult<List<PasskeyMetadataRow>> = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url("${apiV1BaseUrl()}/auth/passkey")
+            .withOptionalBearer(token)
+            .get()
+            .build()
+
+        HttpCallExecutor.execute(authClient, request) { response ->
+            val rows = json.decodeFromString<List<PasskeyMetadataRow>>(response.body.string())
+            NetworkResult.Success(rows)
         }
     }
 
-    /**
-     * Lists all passkey credentials registered to the authenticated caller.
-     *
-     * Issues an authenticated HTTP GET request to `/api/v1/auth/passkey`.
-     *
-     * @param token Optional explicit bearer token.
-     * @return [NetworkResult.Success] containing [List] of [PasskeyMetadataRow] ordered newest to oldest, or [NetworkResult.Failure].
-     */
-    suspend fun listPasskeys(token: String? = null): NetworkResult<List<PasskeyMetadataRow>> =
-        withContext(Dispatchers.IO) {
-            try {
-                val url = "${getV1BaseUrl()}/auth/passkey"
-                val requestBuilder = Request.Builder()
-                    .url(url)
-                    .get()
-
-                if (!token.isNullOrBlank()) {
-                    requestBuilder.header("Authorization", "Bearer $token")
-                }
-
-                authClient.newCall(requestBuilder.build()).execute().use { response ->
-                    val body = response.body.string()
-                    if (response.isSuccessful) {
-                        NetworkResult.Success(json.decodeFromString<List<PasskeyMetadataRow>>(body))
-                    } else {
-                        NetworkResult.fromHttp(response.code, body)
-                    }
-                }
-            } catch (e: Exception) {
-                NetworkResult.fromThrowable(e)
-            }
-        }
-
-    /**
-     * Permanently revokes and deletes a passkey credential owned by the caller.
-     *
-     * Issues an authenticated HTTP DELETE request to `/api/v1/auth/passkey/{credential_id}`.
-     *
-     * @param credentialId Hex-encoded credential identifier.
-     * @param token Optional explicit bearer token.
-     * @return [NetworkResult.Success] on HTTP 204 No Content, or [NetworkResult.Failure].
-     */
+    /** Revokes and deletes a passkey credential (`DELETE /api/v1/auth/passkey/{credentialId}`). */
     suspend fun deletePasskey(
         credentialId: String,
         token: String? = null
     ): NetworkResult<Unit> = withContext(Dispatchers.IO) {
-        try {
-            val url = "${getV1BaseUrl()}/auth/passkey/$credentialId"
-            val requestBuilder = Request.Builder()
-                .url(url)
-                .delete()
+        val request = Request.Builder()
+            .url("${apiV1BaseUrl()}/auth/passkey/$credentialId")
+            .withOptionalBearer(token)
+            .delete()
+            .build()
 
-            if (!token.isNullOrBlank()) {
-                requestBuilder.header("Authorization", "Bearer $token")
-            }
-
-            authClient.newCall(requestBuilder.build()).execute().use { response ->
-                if (response.isSuccessful) {
-                    NetworkResult.Success(Unit)
-                } else {
-                    val body = response.body.string()
-                    NetworkResult.fromHttp(response.code, body)
-                }
-            }
-        } catch (e: Exception) {
-            NetworkResult.fromThrowable(e)
-        }
+        HttpCallExecutor.executeUnit(authClient, request)
     }
 }

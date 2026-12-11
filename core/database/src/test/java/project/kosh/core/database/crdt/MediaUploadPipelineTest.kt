@@ -141,17 +141,19 @@ class MediaUploadPipelineTest {
         assertEquals(testBytes.size.toLong(), persistedAsset?.fileSize)
 
         // Verify media_crypto_mapping persistence
-        val persistedCrypto = db.mediaCryptoDao().getByFileId(fileId)
-        assertNotNull(persistedCrypto)
-        assertEquals(expectedSha256, persistedCrypto?.plaintextSha256)
-        assertEquals("blake3-cas-ciphertext-hash-999", persistedCrypto?.ciphertextHash)
-        assertEquals("blake3-cas-thumb-hash-888", persistedCrypto?.thumbnailCiphertextHash)
-        assertEquals("${fileId}_thumb", persistedCrypto?.thumbnailFileId)
-        assertEquals(120, persistedCrypto?.wrappedDek?.length)
-        assertEquals(UploadStatus.SYNCED, persistedCrypto?.uploadStatus)
+        val persistedCrypto = checkNotNull(db.mediaCryptoDao().getByFileId(fileId))
+        assertEquals(expectedSha256, persistedCrypto.plaintextSha256)
+        assertEquals("blake3-cas-ciphertext-hash-999", persistedCrypto.ciphertextHash)
+        assertEquals("blake3-cas-thumb-hash-888", persistedCrypto.thumbnailCiphertextHash)
+        assertEquals("${fileId}_thumb", persistedCrypto.thumbnailFileId)
+        assertEquals(120, persistedCrypto.wrappedDek.length)
+        assertEquals(UploadStatus.SYNCED, persistedCrypto.uploadStatus)
 
         // Verify wrapped DEK can be unwrapped with MasterVaultKey
-        val unwrappedDek = AesGcmEnvelope.unwrapKey(persistedCrypto!!.wrappedDek, masterVaultKey.keyBytes)
+        val unwrappedDek = AesGcmEnvelope.unwrapKey(
+            persistedCrypto.wrappedDek,
+            masterVaultKey.keyBytes
+        )
         assertEquals(32, unwrappedDek.size)
 
         // Verify offline sync queue contains AssetCreate action

@@ -21,9 +21,9 @@ import androidx.compose.ui.unit.sp
 import project.kosh.feature.gallery.model.BatchUploadState
 
 /**
- * Floating action section anchoring the Upload media FAB and the reactive batch upload progress bar.
+ * Floating action section anchoring the Upload media FAB and reactive batch upload bar.
  *
- * @param isFabExpanded Whether the FAB label is expanded (at top of gallery) or collapsed (scrolled down).
+ * @param isFabExpanded Whether the FAB label is expanded (top) or collapsed (scrolled).
  * @param batchUploadState Reactive state snapshot of the active or idle batch upload pipeline.
  * @param onLaunchPicker Invoked when the user taps the Upload FAB to open the photo picker.
  * @param onDismissBatchBar Invoked when the user dismisses the floating upload progress bar.

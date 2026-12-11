@@ -90,11 +90,10 @@ class QrCodeDecoderTest {
             }
         }
         val source = RGBLuminanceSource(size, size, pixels)
-        val result = QrCodeDecoder.decode(source)
-        assertNotNull(result)
+        val result = checkNotNull(QrCodeDecoder.decode(source))
 
         // Verify that extractPayloadBytes extracts the true 32-byte payload from BYTE_SEGMENTS
-        val payloadBytes = QrCodeDecoder.extractPayloadBytes(result!!)
+        val payloadBytes = QrCodeDecoder.extractPayloadBytes(result)
         assertNotNull("Payload bytes must be extracted from result", payloadBytes)
         assertEquals(32, payloadBytes?.size)
         org.junit.Assert.assertArrayEquals(fingerprint, payloadBytes)

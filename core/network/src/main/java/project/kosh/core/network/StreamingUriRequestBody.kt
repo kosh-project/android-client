@@ -15,21 +15,20 @@ import kotlin.math.exp
  * from an Android content [Uri] via [ContentResolver].
  *
  * ### Backend Hardware Realities & Mandatory Content-Length
- * The Kosh Rust/Axum server host operates on spinning mechanical hard drives (HDDs). To prevent severe
- * disk fragmentation and random I/O thrashing during large CAS uploads, the backend pre-allocates contiguous
- * disk space using `fallocate(2)` via Tokio before writing data blocks.
+ * The Kosh Rust/Axum server host runs on spinning HDDs. To prevent disk fragmentation and random
+ * I/O thrashing during large CAS uploads, the backend pre-allocates contiguous blocks via
+ * `fallocate(2)` before writing data.
  *
- * Consequently, the server strictly mandates an exact `Content-Length` header on every upload request.
- * Any request that omits this header or falls back to chunked transfer encoding (`Transfer-Encoding: chunked`)
- * is immediately rejected with HTTP 400 Bad Request (`BadRequest("Missing content length in header")`).
- * This class queries [OpenableColumns.SIZE] from the Android system provider to declare the exact file length.
+ * Consequently, the server strictly requires an exact `Content-Length` header on every upload.
+ * Chunked transfer encoding (`Transfer-Encoding: chunked`) is rejected with HTTP 400 Bad Request
+ * (`BadRequest("Missing content length in header")`). This class queries [OpenableColumns.SIZE]
+ * from the Android content provider to declare the exact payload length.
  *
  * ### Zero-Copy Streaming Invariant
- * To ensure that media uploads never exhaust the Android process heap, this body avoids buffering whole
- * files into memory. Bytes are streamed in 64 KiB chunks (`65,536` bytes) directly from the
- * [ContentResolver] input stream into Okio's [BufferedSink].
+ * To avoid exhausting the Android heap, this body streams in 64 KiB chunks (`65,536` bytes)
+ * directly from the [ContentResolver] input stream into Okio's [BufferedSink].
  *
- * @param contentResolver Android [ContentResolver] used to query file metadata and open the input stream.
+ * @param contentResolver Android [ContentResolver] for querying metadata and opening the stream.
  * @param uri The content [Uri] pointing to the local media asset.
  */
 class StreamingUriRequestBody(
@@ -51,7 +50,7 @@ class StreamingUriRequestBody(
      * An accurate non-negative length is required so OkHttp populates the `Content-Length` header,
      * satisfying the server's `fallocate(2)` pre-allocation requirements.
      *
-     * @return The file size in bytes, or `-1L` if the size cannot be determined by the system provider.
+     * @return File size in bytes, or `-1L` if the size cannot be determined by the provider.
      */
     override fun contentLength(): Long {
         if (explicitLength != null && explicitLength >= 0L) return explicitLength

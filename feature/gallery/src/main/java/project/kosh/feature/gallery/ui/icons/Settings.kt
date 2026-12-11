@@ -12,10 +12,8 @@ import androidx.compose.ui.unit.dp
 @Suppress("CheckReturnValue")
 public val SettingsIcon: ImageVector
   get() {
-    if (_settingsIcon != null) {
-      return _settingsIcon!!
-    }
-    _settingsIcon =
+    _settingsIcon?.let { return it }
+    val icon =
       ImageVector.Builder(
           name = "settings",
           defaultWidth = 24.dp,
@@ -146,7 +144,8 @@ public val SettingsIcon: ImageVector
           }
         }
         .build()
-    return _settingsIcon!!
+    _settingsIcon = icon
+    return icon
   }
 
 private var _settingsIcon: ImageVector? = null

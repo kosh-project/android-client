@@ -18,21 +18,19 @@ import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Custom OkHttp [RequestBody] providing on-the-fly streaming AES-256-GCM encryption
- * directly from an [InputStream] into Okio's [BufferedSink] via a bounded producer-consumer channel.
+ * directly from an [InputStream] into Okio's [BufferedSink] via a bounded producer-consumer queue.
  *
  * Wire format: [12-byte IV][ciphertext][16-byte GCM tag].
  * Total encrypted size is exactly declared up-front:
  * `plaintextSize + IV_SIZE_BYTES (12) + TAG_SIZE_BYTES (16) = plaintextSize + 28`.
  *
  * Concurrency architecture:
- * - Producer: Runs in a dedicated background worker thread, reads plaintext in [chunkSize] (default 64 KiB)
- *   chunks, encrypts via AES-256-GCM cipher.update(), and enqueues encrypted byte chunks into a bounded
- *   [ArrayBlockingQueue]. When the queue is full (capacity [queueCapacity], default 8 chunks = 512 KiB ceiling),
- *   the producer pauses via natural backpressure, strictly bounding heap allocation to ~512 KiB regardless
- *   of media payload size (e.g. 355 MB or 4 GB).
- * - Consumer: Runs synchronously in [writeTo] on OkHttp's network execution thread, dequeues encrypted chunks,
- *   writes to [sink], updates upload progress, and immediately flushes ([sink.flush()]), streaming chunks
- *   directly to the TLS socket and draining Okio's internal segment buffer.
+ * - Producer: Runs on a background worker thread, reads plaintext in [chunkSize] (default 64 KiB)
+ *   chunks, encrypts via AES-256-GCM `cipher.update()`, and enqueues chunks into a bounded
+ *   [ArrayBlockingQueue]. When full ([queueCapacity], default 8 chunks = 512 KiB ceiling), the
+ *   producer pauses via backpressure, bounding heap allocation regardless of payload size.
+ * - Consumer: Runs synchronously in [writeTo] on OkHttp's network execution thread, dequeues
+ *   chunks, writes to [sink], updates progress, and flushes directly to the TLS socket.
  */
 class StreamingEncryptedRequestBody(
     private val plaintextSize: Long,
@@ -105,7 +103,9 @@ class StreamingEncryptedRequestBody(
                     var bytesRead = 0
                     var totalPlaintextRead = 0L
 
-                    while (!consumerStopped.get() && input.read(buffer).also { bytesRead = it } != -1) {
+                    while (!consumerStopped.get()) {
+                        bytesRead = input.read(buffer)
+                        if (bytesRead == -1) break
                         if (bytesRead > 0) {
                             totalPlaintextRead += bytesRead
                             val ciphertext = cipher.update(buffer, 0, bytesRead)
@@ -118,7 +118,8 @@ class StreamingEncryptedRequestBody(
                     if (!consumerStopped.get()) {
                         if (plaintextSize >= 0L && totalPlaintextRead != plaintextSize) {
                             throw IOException(
-                                "Plaintext stream size mismatch: expected $plaintextSize bytes, read $totalPlaintextRead bytes"
+                                "Plaintext stream size mismatch: " +
+                                    "expected $plaintextSize bytes, read $totalPlaintextRead bytes"
                             )
                         }
 
@@ -209,29 +210,36 @@ class StreamingEncryptedRequestBody(
         const val DEFAULT_CHUNK_SIZE = 64 * 1024 // 64 KiB
         const val DEFAULT_QUEUE_CAPACITY = 8 // 8 * 64 KiB = 512 KiB bounded memory ceiling
 
-        fun resolvePlaintextSize(contentResolver: ContentResolver, uri: Uri, fallback: Long = -1L): Long {
+        fun resolvePlaintextSize(
+            contentResolver: ContentResolver,
+            uri: Uri,
+            fallback: Long = -1L
+        ): Long {
             var size = fallback
-            try {
+            runCatching {
                 contentResolver.query(uri, null, null, null)?.use { cursor ->
                     val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
                     if (sizeIndex != -1 && cursor.moveToFirst()) {
-                        val s = cursor.getLong(sizeIndex)
-                        if (s > 0L) size = s
+                        val queriedSize = cursor.getLong(sizeIndex)
+                        if (queriedSize > 0L) size = queriedSize
                     }
                 }
-            } catch (_: Exception) {}
+            }
             if (size <= 0L) {
-                try {
+                runCatching {
                     contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
                         if (pfd.statSize > 0L) size = pfd.statSize
                     }
-                } catch (_: Exception) {}
+                }
             }
-            if (size <= 0L && uri.path != null) {
-                try {
-                    val f = java.io.File(uri.path!!)
-                    if (f.exists() && f.length() > 0L) size = f.length()
-                } catch (_: Exception) {}
+            if (size <= 0L) {
+                val filePath = uri.path
+                if (!filePath.isNullOrBlank()) {
+                    runCatching {
+                        val file = java.io.File(filePath)
+                        if (file.exists() && file.length() > 0L) size = file.length()
+                    }
+                }
             }
             return size
         }
