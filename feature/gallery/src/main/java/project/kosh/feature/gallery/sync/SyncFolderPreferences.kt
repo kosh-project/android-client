@@ -28,7 +28,7 @@ class SyncFolderPreferences @Inject constructor(
     }
 
     /**
-     * Returns true if the user has already completed the first-time permission and folder setup prompt.
+     * Returns true if the user has completed the initial permission and folder setup prompt.
      */
     fun hasCompletedFolderSetup(): Boolean =
         prefs.getBoolean(KEY_SETUP_COMPLETED, false)

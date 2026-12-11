@@ -7,7 +7,7 @@ import java.io.File
 import java.io.FileOutputStream
 
 /**
- * Utility helper for Android Storage Access Framework (SAF) and [android.content.ContentResolver] operations.
+ * Utility helper for Android Storage Access Framework and [android.content.ContentResolver].
  *
  * Provides metadata resolution and file materialization helpers for media selection workflows.
  */
@@ -41,7 +41,7 @@ object FileHelper {
     }
 
     /**
-     * Copies the content stream referenced by [uri] into a temporary file in the application cache directory.
+     * Copies the stream referenced by [uri] into a temporary file in the app cache directory.
      *
      * @param context Android context used to access the cache directory and content resolver.
      * @param uri The content URI to materialize.

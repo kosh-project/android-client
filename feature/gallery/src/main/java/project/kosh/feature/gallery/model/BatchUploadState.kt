@@ -38,7 +38,9 @@ data class BatchUploadState(
                     else -> currentItemBytesSent
                 }
                 val bytesProcessed = (completedBatchBytes + sentInCurrent).coerceAtLeast(0L)
-                return (bytesProcessed.toDouble() / totalBatchBytes.toDouble()).toFloat().coerceIn(0f, 1f)
+                return (bytesProcessed.toDouble() / totalBatchBytes.toDouble())
+                    .toFloat()
+                    .coerceIn(0f, 1f)
             }
             if (totalItems > 0) {
                 val itemWeight = 1f / totalItems
@@ -69,9 +71,20 @@ data class BatchUploadState(
                 val totalMb = s.totalBytes / (1024.0 * 1024.0)
                 if (s.speedBytesPerSec > 0) {
                     val speedMb = s.speedBytesPerSec / (1024.0 * 1024.0)
-                    String.format(java.util.Locale.US, "Streaming to CAS: %.1f MB / %.1f MB (%.1f MB/s)", sentMb, totalMb, speedMb)
+                    String.format(
+                        java.util.Locale.US,
+                        "Streaming to CAS: %.1f MB / %.1f MB (%.1f MB/s)",
+                        sentMb,
+                        totalMb,
+                        speedMb
+                    )
                 } else {
-                    String.format(java.util.Locale.US, "Streaming to CAS: %.1f MB / %.1f MB", sentMb, totalMb)
+                    String.format(
+                        java.util.Locale.US,
+                        "Streaming to CAS: %.1f MB / %.1f MB",
+                        sentMb,
+                        totalMb
+                    )
                 }
             }
             is UploadStage.Finalizing -> "Recording in ledger..."
