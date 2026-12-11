@@ -9,9 +9,9 @@ package project.kosh.core.network
  * @property name Instance name advertised in mDNS announcement (e.g. "kosh-server").
  * @property host Resolved IPv4, IPv6 address, or LAN hostname (e.g. "192.168.1.150").
  * @property port TCP port on which the server is listening (e.g. 6969).
- * @property isTls True if server advertises TLS encryption via `_https._tcp` or `tls=true` TXT record.
- * @property version Server software version reported in TXT record (e.g. "1.0.0"), or null if absent.
- * @property hostname Machine hostname reported in TXT record (e.g. "kosh-server"), or null if absent.
+ * @property isTls True if server advertises TLS via `_https._tcp` or `tls=true` TXT record.
+ * @property version Server software version from TXT record (e.g. "1.0.0"), or null if absent.
+ * @property hostname Machine hostname from TXT record (e.g. "kosh-server"), or null if absent.
  * @property txtRecords Map of all key-value attributes decoded from the DNS-SD TXT record.
  */
 data class DiscoveredServer(

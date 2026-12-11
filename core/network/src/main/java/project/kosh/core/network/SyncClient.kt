@@ -8,12 +8,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -30,11 +28,6 @@ import javax.inject.Singleton
 
 /**
  * Exception thrown when the sync server returns an unsuccessful HTTP status code.
- *
- * Inherits from [IOException] for backwards compatibility with network error handlers.
- *
- * @property code The HTTP response status code.
- * @property serverMessage Raw response body or diagnostic message from the server.
  */
 class SyncHttpException(
     val code: Int,
@@ -44,94 +37,174 @@ class SyncHttpException(
 /**
  * Network client for the Kosh CRDT delta sync ledger and snapshot lifecycle.
  *
- * Implements communication with backend sync endpoints:
- * - `POST /api/v1/sync/delta?namespace={ns}`: Appends raw encrypted CRDT delta bytes.
- * - `GET /api/v1/sync/delta?namespace={ns}&file={file}&offset={offset}`: Streams Big-Endian binary frames.
- * - `GET /api/v1/sync/snapshot?namespace={ns}`: Retrieves latest registered snapshot metadata.
- * - `POST /api/v1/sync/snapshot`: Registers a newly committed snapshot for faster bootstrap.
- * - `DELETE /api/v1/sync/prune?namespace={ns}`: Prunes sealed segments below the safe device watermark.
- *
- * ### Streaming Invariant:
- * The backend committer pre-allocates a 500-byte header on segment disk files (`b"KOSH"` magic + metadata).
- * When `GET /api/v1/sync/delta` is invoked with `offset = 0`, the server automatically seeks past
- * the 500-byte header via `cmp::max(offset, 500)`. Consequently, the HTTP response stream begins
- * immediately with the first framed binary record `[4B BE length][8B BE sequence][payload]`.
- * The client does NOT skip 500 bytes on the HTTP wire response.
- *
- * @param client Authenticated OkHttp client instance injecting session bearer tokens.
- * @param serverConfigStore Dynamic server endpoint configuration store.
+ * ### Streaming Wire Framing Invariant
+ * The backend committer pre-allocates a 500-byte header on segment disk files. When
+ * `GET /api/v1/sync/delta` is invoked with `offset = 0`, the server automatically seeks
+ * past the header (`cmp::max(offset, 500)`), so the HTTP response stream begins directly
+ * with `[4B BE length][8B BE sequence][payload]` frames.
  */
 @Singleton
 class SyncClient @Inject constructor(
     @AuthOkHttpClient private val client: OkHttpClient,
     private val serverConfigStore: ServerConfigurationStore
 ) {
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = HttpCallExecutor.defaultJson
 
     companion object {
-        private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
-        private val OCTET_STREAM_MEDIA_TYPE = "application/octet-stream".toMediaType()
         const val DEFAULT_SEGMENT_FILE = "current.log"
-        const val MAX_FRAME_PAYLOAD_SIZE = 16 * 1024 * 1024 // 16 MiB bounds protection
+        const val MAX_FRAME_PAYLOAD_SIZE = 16 * 1024 * 1024 // 16 MiB frame ceiling
     }
 
-    private fun getSyncBaseUrl(): String = "${serverConfigStore.getBaseUrl().trimEnd('/')}/api/v1/sync"
+    private fun syncBaseUrl(): String =
+        "${serverConfigStore.getBaseUrl().trimEnd('/')}/api/v1/sync"
 
     /**
      * Appends an encrypted CRDT delta payload to the active namespace segment.
-     *
-     * @param namespace The sync namespace (files or gallery).
-     * @param payload Raw binary bytes of the encrypted delta mutation.
-     * @return [NetworkResult.Success] containing [DeltaAppendResponse] with sequence ID and file offset.
      */
     suspend fun appendDelta(
         namespace: SyncNamespace,
         payload: ByteArray
     ): NetworkResult<DeltaAppendResponse> = withContext(Dispatchers.IO) {
-        val url = "${getSyncBaseUrl()}/delta".toHttpUrl().newBuilder()
+        val url = "${syncBaseUrl()}/delta".toHttpUrl().newBuilder()
             .addQueryParameter("namespace", namespace.value)
             .build()
 
-        val requestBody = payload.toRequestBody(OCTET_STREAM_MEDIA_TYPE)
         val request = Request.Builder()
             .url(url)
-            .post(requestBody)
+            .post(payload.toRequestBody(HttpCallExecutor.OCTET_STREAM_MEDIA_TYPE))
             .build()
 
-        try {
-            client.newCall(request).execute().use { response ->
-                val body = response.body.string()
-                if (response.isSuccessful) {
-                    NetworkResult.Success(json.decodeFromString<DeltaAppendResponse>(body))
-                } else {
-                    NetworkResult.fromHttp(response.code, body)
-                }
-            }
-        } catch (e: Exception) {
-            NetworkResult.fromThrowable(e)
-        }
+        HttpCallExecutor.executeJson(client, request, DeltaAppendResponse.serializer(), json)
     }
 
     /**
-     * Streams framed binary delta records from a namespace segment file.
+     * Streams Big-Endian framed binary delta records from a namespace segment file.
      *
-     * Each frame consists of:
-     * - 4 bytes Big-Endian [Int]: payload length
-     * - 8 bytes Big-Endian [Long]: sequence ID
-     * - length bytes: raw encrypted payload
-     *
-     * @param namespace The sync namespace (files or gallery).
-     * @param fileName Segment file name to read (default `current.log`).
-     * @param offset Byte offset in the segment file to seek before streaming (default 0).
-     * @return Cold [Flow] emitting parsed [SyncFrame] records as they arrive from the wire.
-     * @throws IOException If the HTTP call fails or the stream is prematurely truncated.
-     * @throws IllegalStateException If a frame declares an invalid length exceeding [MAX_FRAME_PAYLOAD_SIZE].
+     * Cancels the underlying OkHttp call immediately when the collecting coroutine cancels.
      */
     fun streamDeltas(
         namespace: SyncNamespace,
         fileName: String = DEFAULT_SEGMENT_FILE,
         offset: Long = 0L
     ): Flow<SyncFrame> = flow {
+        validateSegmentArguments(fileName, offset)
+
+        val url = "${syncBaseUrl()}/delta".toHttpUrl().newBuilder()
+            .addQueryParameter("namespace", namespace.value)
+            .addQueryParameter("file", fileName)
+            .addQueryParameter("offset", offset.toString())
+            .build()
+
+        val request = Request.Builder().url(url).get().build()
+        val call = client.newCall(request)
+        val completionHandle = currentCoroutineContext()[Job]?.invokeOnCompletion { call.cancel() }
+
+        try {
+            call.execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw SyncHttpException(response.code, response.body.string())
+                }
+
+                val source = response.body.source()
+                while (!source.exhausted()) {
+                    currentCoroutineContext().ensureActive()
+                    val frameLength = source.readInt()
+                    if (frameLength < 0 || frameLength > MAX_FRAME_PAYLOAD_SIZE) {
+                        throw IllegalStateException(
+                            "Invalid frame length: $frameLength " +
+                                "(exceeds bounds [0, $MAX_FRAME_PAYLOAD_SIZE])"
+                        )
+                    }
+                    val sequenceId = source.readLong()
+                    val payload = source.readByteArray(frameLength.toLong())
+                    emit(
+                        SyncFrame(
+                            length = frameLength,
+                            sequenceId = sequenceId,
+                            payload = payload
+                        )
+                    )
+                }
+            }
+        } catch (error: IOException) {
+            currentCoroutineContext().ensureActive()
+            throw error
+        } finally {
+            completionHandle?.dispose()
+        }
+    }.flowOn(Dispatchers.IO)
+
+    /**
+     * Fetches the latest snapshot metadata for [namespace], or `null` if none exists.
+     */
+    suspend fun getLatestSnapshot(
+        namespace: SyncNamespace
+    ): NetworkResult<SnapshotResponse?> = withContext(Dispatchers.IO) {
+        val url = "${syncBaseUrl()}/snapshot".toHttpUrl().newBuilder()
+            .addQueryParameter("namespace", namespace.value)
+            .build()
+
+        val request = Request.Builder().url(url).get().build()
+        HttpCallExecutor.execute(client, request) { response ->
+            val trimmed = response.body.string().trim()
+            if (trimmed.isEmpty() || trimmed == "null") {
+                NetworkResult.Success(null)
+            } else {
+                NetworkResult.Success(json.decodeFromString<SnapshotResponse>(trimmed))
+            }
+        }
+    }
+
+    /**
+     * Registers a new snapshot metadata record with the server committer.
+     */
+    suspend fun registerSnapshot(
+        namespace: SyncNamespace,
+        snapshotSeq: Long,
+        blobHash: String
+    ): NetworkResult<Long> = withContext(Dispatchers.IO) {
+        val requestPayload = SnapshotRegisterRequest(
+            namespace = namespace,
+            snapshotSeq = snapshotSeq,
+            blobHash = blobHash
+        )
+        val jsonBody = json.encodeToString(SnapshotRegisterRequest.serializer(), requestPayload)
+        val request = Request.Builder()
+            .url("${syncBaseUrl()}/snapshot".toHttpUrl())
+            .post(jsonBody.toRequestBody(HttpCallExecutor.JSON_MEDIA_TYPE))
+            .build()
+
+        HttpCallExecutor.execute(client, request) { response ->
+            NetworkResult.Success(parseSnapshotId(response.body.string().trim()))
+        }
+    }
+
+    /**
+     * Triggers pruning of sealed ledger segments strictly below the lowest active watermark.
+     */
+    suspend fun pruneLedger(
+        namespace: SyncNamespace
+    ): NetworkResult<PruneResponse> = withContext(Dispatchers.IO) {
+        val url = "${syncBaseUrl()}/prune".toHttpUrl().newBuilder()
+            .addQueryParameter("namespace", namespace.value)
+            .build()
+
+        val request = Request.Builder().url(url).delete().build()
+        HttpCallExecutor.executeJson(client, request, PruneResponse.serializer(), json)
+    }
+
+    private fun parseSnapshotId(trimmedBody: String): Long {
+        trimmedBody.toLongOrNull()?.let { return it }
+        val element = json.parseToJsonElement(trimmedBody)
+        if (element !is JsonObject) {
+            throw IllegalArgumentException("Unexpected snapshot response: $trimmedBody")
+        }
+        return element["id"]?.jsonPrimitive?.longOrNull
+            ?: element["snapshot_id"]?.jsonPrimitive?.longOrNull
+            ?: throw IllegalArgumentException("Could not extract snapshot ID from: $trimmedBody")
+    }
+
+    private fun validateSegmentArguments(fileName: String, offset: Long) {
         require(fileName.isNotBlank()) { "Segment file name cannot be blank" }
         require(!fileName.contains("..") && !fileName.contains('/') && !fileName.contains('\\')) {
             "Segment file name cannot contain path traversal characters"
@@ -144,177 +217,6 @@ class SyncClient @Inject constructor(
         }
         require(offset >= 0L) {
             "Stream offset cannot be negative: $offset"
-        }
-
-        val url = "${getSyncBaseUrl()}/delta".toHttpUrl().newBuilder()
-            .addQueryParameter("namespace", namespace.value)
-            .addQueryParameter("file", fileName)
-            .addQueryParameter("offset", offset.toString())
-            .build()
-
-        val request = Request.Builder()
-            .url(url)
-            .get()
-            .build()
-
-        val call = client.newCall(request)
-        val job = currentCoroutineContext()[Job]
-        val completionHandle = job?.invokeOnCompletion {
-            call.cancel()
-        }
-
-        try {
-            call.execute().use { response ->
-                if (!response.isSuccessful) {
-                    val errorBody = response.body.string()
-                    throw SyncHttpException(response.code, errorBody)
-                }
-
-                val source = response.body.source()
-                while (!source.exhausted()) {
-                    currentCoroutineContext().ensureActive()
-                    val len = source.readInt()
-                    if (len < 0 || len > MAX_FRAME_PAYLOAD_SIZE) {
-                        throw IllegalStateException("Invalid frame length: $len (exceeds bounds [0, $MAX_FRAME_PAYLOAD_SIZE])")
-                    }
-                    val seq = source.readLong()
-                    val payload = source.readByteArray(len.toLong())
-                    emit(SyncFrame(length = len, sequenceId = seq, payload = payload))
-                }
-            }
-        } catch (e: IOException) {
-            currentCoroutineContext().ensureActive()
-            throw e
-        } finally {
-            completionHandle?.dispose()
-        }
-    }.flowOn(Dispatchers.IO)
-
-    /**
-     * Fetches the latest snapshot metadata for a namespace, if one has been registered.
-     *
-     * @param namespace The sync namespace (files or gallery).
-     * @return [NetworkResult.Success] containing [SnapshotResponse] if present, or null if no snapshot exists.
-     */
-    suspend fun getLatestSnapshot(
-        namespace: SyncNamespace
-    ): NetworkResult<SnapshotResponse?> = withContext(Dispatchers.IO) {
-        val url = "${getSyncBaseUrl()}/snapshot".toHttpUrl().newBuilder()
-            .addQueryParameter("namespace", namespace.value)
-            .build()
-
-        val request = Request.Builder()
-            .url(url)
-            .get()
-            .build()
-
-        try {
-            client.newCall(request).execute().use { response ->
-                val body = response.body.string()
-                if (response.isSuccessful) {
-                    val trimmed = body.trim()
-                    if (trimmed.isEmpty() || trimmed == "null") {
-                        NetworkResult.Success(null)
-                    } else {
-                        NetworkResult.Success(json.decodeFromString<SnapshotResponse>(trimmed))
-                    }
-                } else {
-                    NetworkResult.fromHttp(response.code, body)
-                }
-            }
-        } catch (e: Exception) {
-            NetworkResult.fromThrowable(e)
-        }
-    }
-
-    /**
-     * Registers a new snapshot metadata record with the server committer.
-     *
-     * Accepts either a bare numeric Long scalar response or a JSON object containing an `id` or `snapshot_id`.
-     *
-     * @param namespace The sync namespace (files or gallery).
-     * @param snapshotSeq Monotonic sequence ID up to which state is materialized in this snapshot.
-     * @param blobHash 64-character hex BLAKE3 hash of the uploaded CAS blob.
-     * @return [NetworkResult.Success] containing the registered snapshot database row ID.
-     */
-    suspend fun registerSnapshot(
-        namespace: SyncNamespace,
-        snapshotSeq: Long,
-        blobHash: String
-    ): NetworkResult<Long> = withContext(Dispatchers.IO) {
-        val url = "${getSyncBaseUrl()}/snapshot".toHttpUrl()
-        val requestPayload = SnapshotRegisterRequest(
-            namespace = namespace,
-            snapshotSeq = snapshotSeq,
-            blobHash = blobHash
-        )
-        val jsonBody = json.encodeToString(SnapshotRegisterRequest.serializer(), requestPayload)
-        val requestBody = jsonBody.toRequestBody(JSON_MEDIA_TYPE)
-
-        val request = Request.Builder()
-            .url(url)
-            .post(requestBody)
-            .build()
-
-        try {
-            client.newCall(request).execute().use { response ->
-                val body = response.body.string()
-                if (response.isSuccessful) {
-                    val trimmed = body.trim()
-                    val parsedId = trimmed.toLongOrNull() ?: try {
-                        val element = json.parseToJsonElement(trimmed)
-                        if (element is JsonObject) {
-                            element["id"]?.jsonPrimitive?.longOrNull
-                                ?: element["snapshot_id"]?.jsonPrimitive?.longOrNull
-                                ?: throw IllegalArgumentException("Could not extract snapshot ID from: $trimmed")
-                        } else {
-                            throw IllegalArgumentException("Unexpected snapshot response: $trimmed")
-                        }
-                    } catch (e: Exception) {
-                        throw e
-                    }
-                    NetworkResult.Success(parsedId)
-                } else {
-                    NetworkResult.fromHttp(response.code, body)
-                }
-            }
-        } catch (e: Exception) {
-            NetworkResult.fromThrowable(e)
-        }
-    }
-
-    /**
-     * Triggers ledger segment pruning on the server for the specified namespace.
-     *
-     * Sealed segments whose maximum sequence is strictly lower than the lowest active
-     * device watermark are unlinked from the server filesystem.
-     *
-     * @param namespace The sync namespace (files or gallery).
-     * @return [NetworkResult.Success] containing [PruneResponse] with safe sequence and pruned segment count.
-     */
-    suspend fun pruneLedger(
-        namespace: SyncNamespace
-    ): NetworkResult<PruneResponse> = withContext(Dispatchers.IO) {
-        val url = "${getSyncBaseUrl()}/prune".toHttpUrl().newBuilder()
-            .addQueryParameter("namespace", namespace.value)
-            .build()
-
-        val request = Request.Builder()
-            .url(url)
-            .delete()
-            .build()
-
-        try {
-            client.newCall(request).execute().use { response ->
-                val body = response.body.string()
-                if (response.isSuccessful) {
-                    NetworkResult.Success(json.decodeFromString<PruneResponse>(body))
-                } else {
-                    NetworkResult.fromHttp(response.code, body)
-                }
-            }
-        } catch (e: Exception) {
-            NetworkResult.fromThrowable(e)
         }
     }
 }
