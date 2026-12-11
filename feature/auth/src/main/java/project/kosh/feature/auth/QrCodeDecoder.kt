@@ -74,7 +74,8 @@ object QrCodeDecoder {
      */
     fun extractPayloadBytes(result: Result): ByteArray? {
         @Suppress("UNCHECKED_CAST")
-        val byteSegments = result.resultMetadata?.get(ResultMetadataType.BYTE_SEGMENTS) as? List<ByteArray>
+        val byteSegments =
+            result.resultMetadata?.get(ResultMetadataType.BYTE_SEGMENTS) as? List<ByteArray>
         if (!byteSegments.isNullOrEmpty()) {
             if (byteSegments.size == 1) return byteSegments[0]
             val total = byteSegments.sumOf { it.size }
@@ -87,7 +88,7 @@ object QrCodeDecoder {
             return combined
         }
 
-        // Fallback: If 12-bit mode/length header is present in raw codewords (e.g. 34-byte array for 32-byte payload)
+        // Fallback: 12-bit mode/length header in raw codewords (e.g. 34-byte array for 32B payload)
         val raw = result.rawBytes
         if (raw != null && raw.size >= 34) {
             val mode = (raw[0].toInt() and 0xF0) ushr 4

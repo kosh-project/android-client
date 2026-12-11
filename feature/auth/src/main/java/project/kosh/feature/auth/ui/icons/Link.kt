@@ -12,10 +12,8 @@ import androidx.compose.ui.unit.dp
 @Suppress("CheckReturnValue")
 public val LinkIcon: ImageVector
   get() {
-    if (_linkIcon != null) {
-      return _linkIcon!!
-    }
-    _linkIcon =
+    _linkIcon?.let { return it }
+    val icon =
       ImageVector.Builder(
           name = "Link",
           defaultWidth = 24.dp,
@@ -94,7 +92,8 @@ public val LinkIcon: ImageVector
           }
         }
         .build()
-    return _linkIcon!!
+    _linkIcon = icon
+    return icon
   }
 
 private var _linkIcon: ImageVector? = null
