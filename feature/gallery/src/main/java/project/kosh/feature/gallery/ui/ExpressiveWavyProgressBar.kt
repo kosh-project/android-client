@@ -23,6 +23,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -37,22 +38,6 @@ import kotlin.math.sin
  *
  * Eliminates viewport clipping artifacts by anchoring both terminal ends to the center baseline
  * with [StrokeCap.Round], while applying a smooth Hermite envelope taper near the boundaries.
- * Delivers continuous traveling wave undulation without hard-sliced flat vertical boundaries.
- *
- * ### Architectural Guarantees
- * 1. Zero Frame Allocation: Caches [Stroke] and rewinds [Path] in-place to avoid GC at 120 FPS.
- * 2. Anchored Rounded Ends: Both endpoints terminate on the centerline with full circular caps.
- * 3. Hermite Envelope Taper: Smoothly ramps wave amplitude near the ends to eliminate edge popping.
- * 4. Proportional Overstretch: Amplitude scales beyond 1.0f lockstep with gesture stretch up to 1.5f.
- *
- * @param amplitude Dynamic wave amplitude multiplier (0.0f = flat hairline, 1.0f = nominal, 1.5f = overstretch).
- * @param modifier Composable modifier applied to the canvas layout bounds.
- * @param color Color used to stroke the active wavy indicator path.
- * @param trackColor Optional background track line color drawn behind flat hairline. Defaults to [Color.Transparent].
- * @param strokeWidth Thickness of the wavy line stroke.
- * @param wavelength Peak-to-peak horizontal distance of one complete wave cycle.
- * @param waveSpeed Horizontal velocity in DP per second for the travelling wave animation.
- * @param baseAvailableHeight Nominal available vertical oscillation space at 1.0x amplitude.
  */
 @Composable
 fun ExpressiveWavyProgressBar(
@@ -65,10 +50,38 @@ fun ExpressiveWavyProgressBar(
     waveSpeed: Dp = 16.dp,
     baseAvailableHeight: Dp = 12.dp
 ) {
+    ExpressiveWavyProgressBar(
+        amplitudeProvider = { amplitude },
+        modifier = modifier,
+        color = color,
+        trackColor = trackColor,
+        strokeWidth = strokeWidth,
+        wavelength = wavelength,
+        waveSpeed = waveSpeed,
+        baseAvailableHeight = baseAvailableHeight
+    )
+}
+
+/**
+ * Phase-deferred variant of [ExpressiveWavyProgressBar] whose [amplitudeProvider] is read strictly
+ * inside the [Canvas] Draw phase so gesture-driven amplitude changes never recompose parents.
+ */
+@Composable
+fun ExpressiveWavyProgressBar(
+    amplitudeProvider: () -> Float,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    trackColor: Color = Color.Transparent,
+    strokeWidth: Dp = 4.dp,
+    wavelength: Dp = 28.dp,
+    waveSpeed: Dp = 16.dp,
+    baseAvailableHeight: Dp = 12.dp
+) {
     val density = LocalDensity.current
     val strokeWidthPx = with(density) { strokeWidth.toPx() }
     val wavelengthPx = with(density) { wavelength.toPx() }
     val baseAvailableHeightPx = with(density) { baseAvailableHeight.toPx() }
+    val stepPx = with(density) { 2.dp.toPx() }.coerceAtLeast(1f)
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
 
     val cycleDurationMs = remember(wavelength, waveSpeed) {
@@ -95,35 +108,23 @@ fun ExpressiveWavyProgressBar(
         Stroke(width = strokeWidthPx, cap = StrokeCap.Round)
     }
 
-    Canvas(
-        modifier = modifier.clipToBounds()
-    ) {
+    Canvas(modifier = modifier.clipToBounds()) {
         val width = size.width
         val height = size.height
         val centerY = height / 2f
-
         if (width <= 0f || height <= 0f) return@Canvas
 
         val capRadius = strokeWidthPx / 2f
         val startX = capRadius + 1f
         val endX = (width - capRadius - 1f).coerceAtLeast(startX)
         val usableWidth = endX - startX
-
         if (usableWidth <= 0f) return@Canvas
 
+        val amplitude = amplitudeProvider()
         val maxAvailableHeightPx = (height - strokeWidthPx).coerceAtLeast(0f)
 
-        // When amplitude is flat or bounds too short for crests, render anchored flat hairline
         if (amplitude <= 0.001f || height <= strokeWidthPx || wavelengthPx <= 0f) {
-            if (trackColor != Color.Transparent && trackColor.alpha > 0.01f) {
-                drawLine(
-                    color = trackColor,
-                    start = Offset(startX, centerY),
-                    end = Offset(endX, centerY),
-                    strokeWidth = strokeWidthPx,
-                    cap = StrokeCap.Round
-                )
-            }
+            drawTrackIfVisible(trackColor, startX, endX, centerY, strokeWidthPx)
             drawLine(
                 color = color,
                 start = Offset(startX, centerY),
@@ -137,60 +138,63 @@ fun ExpressiveWavyProgressBar(
         val maxDisplacementPx = maxAvailableHeightPx / 2f
         val targetDisplacementPx = (baseAvailableHeightPx / 2f) * amplitude
         val peakDisplacementPx = targetDisplacementPx.coerceAtMost(maxDisplacementPx)
-
-        val rawShift = wavePhase * wavelengthPx
-        val waveShift = if (isLtr) rawShift else -rawShift
-        val k = (2.0 * Math.PI / wavelengthPx).toFloat()
+        val waveShift = if (isLtr) wavePhase * wavelengthPx else -(wavePhase * wavelengthPx)
+        val angularFreq = (2.0 * Math.PI / wavelengthPx).toFloat()
         val phaseRad = (2.0 * Math.PI * (waveShift / wavelengthPx)).toFloat()
-
-        // Taper zone over half wavelength to anchor ends smoothly at (startX, centerY) and (endX, centerY)
         val taperDistance = (wavelengthPx / 2f).coerceAtMost(usableWidth / 2f)
-        val stepPx = with(density) { 2.dp.toPx() }.coerceAtLeast(1f)
 
         wavePath.rewind()
         wavePath.moveTo(startX, centerY)
 
         var currentX = startX
         while (currentX < endX) {
-            val distanceFromStart = currentX - startX
-            val distanceFromEnd = endX - currentX
-            val envelope = when {
-                taperDistance <= 0f -> 1f
-                distanceFromStart < taperDistance -> {
-                    val s = distanceFromStart / taperDistance
-                    (s * s * (3f - 2f * s)).coerceIn(0f, 1f)
-                }
-                distanceFromEnd < taperDistance -> {
-                    val s = distanceFromEnd / taperDistance
-                    (s * s * (3f - 2f * s)).coerceIn(0f, 1f)
-                }
-                else -> 1f
-            }
-
-            val y = centerY - (peakDisplacementPx * envelope * sin(k * (currentX - startX) - phaseRad))
-            wavePath.lineTo(currentX, y)
+            val envelope = hermiteEnvelope(
+                distanceFromStart = currentX - startX,
+                distanceFromEnd = endX - currentX,
+                taperDistance = taperDistance
+            )
+            val offsetY = peakDisplacementPx *
+                envelope *
+                sin(angularFreq * (currentX - startX) - phaseRad)
+            wavePath.lineTo(currentX, centerY - offsetY)
             currentX += stepPx
         }
-
         wavePath.lineTo(endX, centerY)
 
-        if (trackColor != Color.Transparent && trackColor.alpha > 0.01f) {
-            drawLine(
-                color = trackColor,
-                start = Offset(startX, centerY),
-                end = Offset(endX, centerY),
-                strokeWidth = strokeWidthPx,
-                cap = StrokeCap.Round
-            )
-        }
-
-        drawPath(
-            path = wavePath,
-            color = color,
-            style = strokeStyle
-        )
+        drawTrackIfVisible(trackColor, startX, endX, centerY, strokeWidthPx)
+        drawPath(path = wavePath, color = color, style = strokeStyle)
     }
 }
+
+private fun DrawScope.drawTrackIfVisible(
+    trackColor: Color,
+    startX: Float,
+    endX: Float,
+    centerY: Float,
+    strokeWidthPx: Float
+) {
+    if (trackColor == Color.Transparent || trackColor.alpha <= 0.01f) return
+    drawLine(
+        color = trackColor,
+        start = Offset(startX, centerY),
+        end = Offset(endX, centerY),
+        strokeWidth = strokeWidthPx,
+        cap = StrokeCap.Round
+    )
+}
+
+private fun hermiteEnvelope(
+    distanceFromStart: Float,
+    distanceFromEnd: Float,
+    taperDistance: Float
+): Float = when {
+    taperDistance <= 0f -> 1f
+    distanceFromStart < taperDistance -> smoothStep(distanceFromStart / taperDistance)
+    distanceFromEnd < taperDistance -> smoothStep(distanceFromEnd / taperDistance)
+    else -> 1f
+}
+
+private fun smoothStep(t: Float): Float = (t * t * (3f - 2f * t)).coerceIn(0f, 1f)
 
 @Preview(name = "Expressive Wavy Progress Bar States Preview", showBackground = true)
 @Composable
@@ -200,20 +204,35 @@ private fun ExpressiveWavyProgressBarPreview() {
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Text(text = "Flat Hairline (Amplitude 0.0)", style = MaterialTheme.typography.labelSmall)
+            Text(
+                text = "Flat Hairline (Amplitude 0.0)",
+                style = MaterialTheme.typography.labelSmall
+            )
             ExpressiveWavyProgressBar(
                 amplitude = 0.0f,
-                modifier = Modifier.fillMaxWidth().height(16.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(16.dp)
             )
-            Text(text = "Nominal Wave (Amplitude 1.0)", style = MaterialTheme.typography.labelSmall)
+            Text(
+                text = "Nominal Wave (Amplitude 1.0)",
+                style = MaterialTheme.typography.labelSmall
+            )
             ExpressiveWavyProgressBar(
                 amplitude = 1.0f,
-                modifier = Modifier.fillMaxWidth().height(16.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(16.dp)
             )
-            Text(text = "Overstretched Wave (Amplitude 1.5)", style = MaterialTheme.typography.labelSmall)
+            Text(
+                text = "Overstretched Wave (Amplitude 1.5)",
+                style = MaterialTheme.typography.labelSmall
+            )
             ExpressiveWavyProgressBar(
                 amplitude = 1.5f,
-                modifier = Modifier.fillMaxWidth().height(22.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(22.dp)
             )
         }
     }
