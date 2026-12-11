@@ -110,6 +110,62 @@ class PullToRefreshContinuityTest {
         )
     }
 
+    @Test
+    fun repullDuringDismiss_preservesActiveRefreshingStateWithoutClobber() {
+        var isRefreshing by mutableStateOf(false)
+        var refreshCalls = 0
+
+        composeRule.setContent {
+            PullToRefreshScaffold(
+                isRefreshing = isRefreshing,
+                onRefresh = {
+                    refreshCalls++
+                    isRefreshing = true
+                }
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .testTag("pull_content")
+                )
+            }
+        }
+
+        composeRule.mainClock.autoAdvance = false
+
+        // Trigger first refresh and complete external flag after minimum display window.
+        composeRule.onNodeWithTag("pull_content").performTouchInput {
+            down(Offset(centerX, 100f))
+            moveBy(Offset(0f, 1200f))
+        }
+        repeat(6) { composeRule.mainClock.advanceTimeByFrame() }
+        composeRule.onNodeWithTag("pull_content").performTouchInput { up() }
+
+        repeat(45) { composeRule.mainClock.advanceTimeByFrame() }
+        isRefreshing = false
+        // Advance past animateToHidden() so state.isAnimating is false while executeRefresh
+        // is still inside its DISMISS_DURATION_MS window.
+        repeat(30) { composeRule.mainClock.advanceTimeByFrame() }
+
+        // Re-pull immediately while dismissal is still in progress.
+        composeRule.onNodeWithTag("pull_content").performTouchInput {
+            down(Offset(centerX, 100f))
+            moveBy(Offset(0f, 1200f))
+        }
+        repeat(6) { composeRule.mainClock.advanceTimeByFrame() }
+        composeRule.onNodeWithTag("pull_content").performTouchInput { up() }
+        repeat(15) { composeRule.mainClock.advanceTimeByFrame() }
+
+        val minNominalPx = with(composeRule.density) { 12.dp.toPx() }
+        val activeHeightPx = readWaveBarHeightPx()
+        assertTrue("Expected second refresh trigger, got $refreshCalls", refreshCalls == 2)
+        assertTrue(
+            "Second refresh wave height clobbered by prior dismiss: $activeHeightPx px",
+            activeHeightPx >= minNominalPx
+        )
+    }
+
     private fun readWaveBarHeightPx(): Float {
         val nodes = composeRule.onAllNodesWithTag("pull_refresh_wave_bar")
             .fetchSemanticsNodes(atLeastOneRootRequired = false)

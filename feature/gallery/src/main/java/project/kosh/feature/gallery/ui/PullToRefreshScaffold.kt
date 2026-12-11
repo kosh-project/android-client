@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -32,7 +33,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -76,9 +79,9 @@ fun PullToRefreshScaffold(
     val refreshAmplitude = remember { Animatable(0f) }
     val refreshHeightDp = remember { Animatable(0f) }
     val refreshAlpha = remember { Animatable(0f) }
-    var pendingReleaseFraction by remember { mutableStateOf(0f) }
+    val refreshCycle = remember { PullRefreshCycleHolder() }
 
-    val topBarClearance by animateDpAsState(
+    val topBarClearanceState = animateDpAsState(
         targetValue = if (isTopBarVisible) {
             PullToRefreshDefaults.TopBarShownClearance
         } else {
@@ -115,21 +118,20 @@ fun PullToRefreshScaffold(
                 refreshAmplitude = refreshAmplitude,
                 refreshHeightDp = refreshHeightDp,
                 refreshAlpha = refreshAlpha,
-                consumePendingReleaseFraction = {
-                    val captured = pendingReleaseFraction
-                    pendingReleaseFraction = 0f
-                    captured
-                }
+                consumePendingReleaseFraction = refreshCycle::consumePendingReleaseFraction
             )
         }
     }
 
     val executeRefresh: () -> Unit = {
-        coroutineScope.launch {
+        refreshCycle.activeJob?.cancel()
+        refreshCycle.pendingReleaseFraction = pullToRefreshState.distanceFraction
+        isDismissingAfterRefresh = false
+        isManualRefreshingVisual = true
+
+        lateinit var launchedJob: Job
+        launchedJob = coroutineScope.launch {
             try {
-                pendingReleaseFraction = pullToRefreshState.distanceFraction
-                isDismissingAfterRefresh = false
-                isManualRefreshingVisual = true
                 onRefresh()
 
                 delay(PullToRefreshDefaults.MIN_REFRESH_DISPLAY_MS)
@@ -142,10 +144,14 @@ fun PullToRefreshScaffold(
                 pullToRefreshState.animateToHidden()
                 delay(PullToRefreshDefaults.DISMISS_DURATION_MS.toLong())
             } finally {
-                isDismissingAfterRefresh = false
-                isManualRefreshingVisual = false
+                if (refreshCycle.activeJob === launchedJob) {
+                    isDismissingAfterRefresh = false
+                    isManualRefreshingVisual = false
+                    refreshCycle.activeJob = null
+                }
             }
         }
+        refreshCycle.activeJob = launchedJob
     }
 
     val isIndicatorVisible by remember {
@@ -192,11 +198,10 @@ fun PullToRefreshScaffold(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(
-                        top = topBarClearance.coerceAtLeast(0.dp),
-                        start = 8.dp,
-                        end = 8.dp
-                    )
+                    .padding(horizontal = 8.dp)
+                    .offset {
+                        IntOffset(0, topBarClearanceState.value.roundToPx().coerceAtLeast(0))
+                    }
                     .align(Alignment.TopCenter)
                     .graphicsLayer { alpha = refreshAlpha.value }
             ) {
@@ -221,6 +226,17 @@ fun PullToRefreshScaffold(
                 )
             }
         }
+    }
+}
+
+private class PullRefreshCycleHolder {
+    var pendingReleaseFraction: Float = 0f
+    var activeJob: Job? = null
+
+    fun consumePendingReleaseFraction(): Float {
+        val captured = pendingReleaseFraction
+        pendingReleaseFraction = 0f
+        return captured
     }
 }
 
