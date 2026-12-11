@@ -17,7 +17,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -98,7 +98,13 @@ fun GalleryMediaGrid(
             items(
                 items = group.items,
                 key = { it.asset.fileId },
-                contentType = { if (it.asset.mediaType.startsWith("video/", ignoreCase = true)) "video" else "photo" }
+                contentType = { item ->
+                    if (item.asset.mediaType.startsWith("video/", ignoreCase = true)) {
+                        "video"
+                    } else {
+                        "photo"
+                    }
+                }
             ) { item ->
                 GalleryGridTileItem(
                     item = item,
@@ -134,7 +140,8 @@ private fun GalleryGridTileItem(
             delay(32L)
             val needsRemoteDownload = !thumbnailProvider.hasDiskCache(item.asset.fileId) &&
                 !thumbnailProvider.isInFlight(item.asset.fileId) &&
-                (item.cryptoMapping?.thumbnailCiphertextHash != null || item.asset.thumbnailHash != null)
+                (item.cryptoMapping?.thumbnailCiphertextHash != null ||
+                    item.asset.thumbnailHash != null)
 
             if (needsRemoteDownload) {
                 isSyncingRemote = true
@@ -147,9 +154,9 @@ private fun GalleryGridTileItem(
         }
     }
 
-    val uploadStage by remember(item.asset.fileId) {
-        thumbnailProvider.getUploadStage(item.asset.fileId)
-    }.collectAsState(initial = null)
+    val uploadStage by remember(item.asset.fileId, thumbnailProvider) {
+        derivedStateOf { thumbnailProvider.readUploadStage(item.asset.fileId) }
+    }
 
     GalleryItemTile(
         item = item,
@@ -173,9 +180,33 @@ private fun GalleryMediaGridLightPreview() {
                     title = "Today",
                     key = "2026-11-17",
                     items = listOf(
-                        MediaWithCryptoDetails(asset = MediaAssetEntity(fileId = "1", mediaType = "image/jpeg", fileSize = 1000L, capturedAt = 1700000000000L), cryptoMapping = null),
-                        MediaWithCryptoDetails(asset = MediaAssetEntity(fileId = "2", mediaType = "video/mp4", fileSize = 2000L, capturedAt = 1700000000000L), cryptoMapping = null),
-                        MediaWithCryptoDetails(asset = MediaAssetEntity(fileId = "3", mediaType = "image/png", fileSize = 3000L, capturedAt = 1700000000000L), cryptoMapping = null)
+                        MediaWithCryptoDetails(
+                            asset = MediaAssetEntity(
+                                fileId = "1",
+                                mediaType = "image/jpeg",
+                                fileSize = 1000L,
+                                capturedAt = 1700000000000L
+                            ),
+                            cryptoMapping = null
+                        ),
+                        MediaWithCryptoDetails(
+                            asset = MediaAssetEntity(
+                                fileId = "2",
+                                mediaType = "video/mp4",
+                                fileSize = 2000L,
+                                capturedAt = 1700000000000L
+                            ),
+                            cryptoMapping = null
+                        ),
+                        MediaWithCryptoDetails(
+                            asset = MediaAssetEntity(
+                                fileId = "3",
+                                mediaType = "image/png",
+                                fileSize = 3000L,
+                                capturedAt = 1700000000000L
+                            ),
+                            cryptoMapping = null
+                        )
                     )
                 )
             ),
@@ -196,7 +227,15 @@ private fun GalleryMediaGridDarkPreview() {
                     title = "November 2026",
                     key = "2026-11-01",
                     items = listOf(
-                        MediaWithCryptoDetails(asset = MediaAssetEntity(fileId = "4", mediaType = "image/jpeg", fileSize = 4000L, capturedAt = 1700000000000L), cryptoMapping = null)
+                        MediaWithCryptoDetails(
+                            asset = MediaAssetEntity(
+                                fileId = "4",
+                                mediaType = "image/jpeg",
+                                fileSize = 4000L,
+                                capturedAt = 1700000000000L
+                            ),
+                            cryptoMapping = null
+                        )
                     )
                 )
             ),

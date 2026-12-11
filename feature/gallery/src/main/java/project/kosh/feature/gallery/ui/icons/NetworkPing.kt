@@ -12,10 +12,8 @@ import androidx.compose.ui.unit.dp
 @Suppress("CheckReturnValue")
 public val NetworkPingIcon: ImageVector
   get() {
-    if (_networkPingIcon != null) {
-      return _networkPingIcon!!
-    }
-    _networkPingIcon =
+    _networkPingIcon?.let { return it }
+    val icon =
       ImageVector.Builder(
           name = "NetworkPing",
           defaultWidth = 24.dp,
@@ -69,7 +67,8 @@ public val NetworkPingIcon: ImageVector
           }
         }
         .build()
-    return _networkPingIcon!!
+    _networkPingIcon = icon
+    return icon
   }
 
 private var _networkPingIcon: ImageVector? = null

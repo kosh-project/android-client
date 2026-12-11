@@ -11,10 +11,10 @@ import androidx.compose.ui.input.pointer.pointerInput
  * the column count of a grid between [minColumns] and [maxColumns].
  *
  * ### Architectural Mechanics & Clamping Logic
- * - Spreading two fingers past the 1.25f threshold zooms in (decreases column count to enlarge tiles).
- * - Pinching two fingers inward past the 0.80f threshold zooms out (increases column count to shrink tiles).
+ * - Spreading two fingers past 1.25f zooms in (fewer columns, larger tiles).
+ * - Pinching two fingers past 0.80f zooms out (more columns, smaller tiles).
  * - Clamps column count within [[minColumns], [maxColumns]] (typically 1 to 5).
- * - Whenever the active pointer count drops below 2, accumulated zoom resets to 1.0f to avoid jitter.
+ * - When active pointers drop below 2, accumulated zoom resets to 1.0f to avoid jitter.
  *
  * @param columnCount Current active number of columns.
  * @param minColumns Minimum allowed column count (default 1).

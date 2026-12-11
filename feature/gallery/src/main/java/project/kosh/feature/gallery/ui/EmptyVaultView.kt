@@ -114,7 +114,11 @@ fun EmptyVaultView(
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.height(44.dp)
             ) {
-                Icon(Icons.Default.FolderShared, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(
+                    imageVector = Icons.Default.FolderShared,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
                 Spacer(Modifier.width(8.dp))
                 Text("Sync folders", fontWeight = FontWeight.Medium)
             }

@@ -89,7 +89,10 @@ fun GalleryScreenContent(
 
     val isFabExpanded by remember {
         derivedStateOf {
-            isGalleryFabExpanded(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset)
+            isGalleryFabExpanded(
+                gridState.firstVisibleItemIndex,
+                gridState.firstVisibleItemScrollOffset
+            )
         }
     }
 
@@ -171,8 +174,24 @@ private fun GalleryScreenPopulatedLightPreview() {
                     title = "Today",
                     key = "2026-11-17",
                     items = listOf(
-                        MediaWithCryptoDetails(asset = MediaAssetEntity(fileId = "1", mediaType = "image/jpeg", fileSize = 1000L, capturedAt = 1700000000000L), cryptoMapping = null),
-                        MediaWithCryptoDetails(asset = MediaAssetEntity(fileId = "2", mediaType = "video/mp4", fileSize = 2000L, capturedAt = 1700000000000L), cryptoMapping = null)
+                        MediaWithCryptoDetails(
+                            asset = MediaAssetEntity(
+                                fileId = "1",
+                                mediaType = "image/jpeg",
+                                fileSize = 1000L,
+                                capturedAt = 1700000000000L
+                            ),
+                            cryptoMapping = null
+                        ),
+                        MediaWithCryptoDetails(
+                            asset = MediaAssetEntity(
+                                fileId = "2",
+                                mediaType = "video/mp4",
+                                fileSize = 2000L,
+                                capturedAt = 1700000000000L
+                            ),
+                            cryptoMapping = null
+                        )
                     )
                 )
             ),

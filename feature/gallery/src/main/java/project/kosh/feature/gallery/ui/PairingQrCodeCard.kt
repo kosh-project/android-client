@@ -195,7 +195,11 @@ fun PairingExpiredOverlay(
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.height(44.dp)
             ) {
-                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
                 Spacer(Modifier.width(8.dp))
                 Text("Generate new code")
             }

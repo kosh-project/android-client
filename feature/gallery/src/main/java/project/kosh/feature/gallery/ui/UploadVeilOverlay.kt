@@ -79,7 +79,11 @@ fun UploadVeilOverlay(
 
     val keepFullHeight = GalleryItemTileVisuals.shouldKeepFullHeight(isCompleted, animatedVeilAlpha)
     val animatedUploadHeight by animateFloatAsState(
-        targetValue = GalleryItemTileVisuals.targetVeilHeight(isUploading, uploadProgress, keepFullHeight),
+        targetValue = GalleryItemTileVisuals.targetVeilHeight(
+            isUploading = isUploading,
+            uploadProgress = uploadProgress,
+            keepFullHeight = keepFullHeight
+        ),
         animationSpec = tween(durationMillis = GalleryItemTileVisuals.VEIL_RISE_DURATION_MS),
         label = "uploadVeilHeight"
     )
@@ -153,10 +157,11 @@ fun UploadStatusBadge(
                 .size(20.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
+                val isFailed = uploadStage is UploadStage.Failed
                 Icon(
-                    imageVector = if (uploadStage is UploadStage.Failed) Icons.Default.Warning else Icons.Default.Sync,
-                    contentDescription = if (uploadStage is UploadStage.Failed) "Upload Failed" else "Syncing",
-                    tint = if (uploadStage is UploadStage.Failed) MaterialTheme.colorScheme.error else Color.White,
+                    imageVector = if (isFailed) Icons.Default.Warning else Icons.Default.Sync,
+                    contentDescription = if (isFailed) "Upload Failed" else "Syncing",
+                    tint = if (isFailed) MaterialTheme.colorScheme.error else Color.White,
                     modifier = Modifier.size(12.dp)
                 )
             }

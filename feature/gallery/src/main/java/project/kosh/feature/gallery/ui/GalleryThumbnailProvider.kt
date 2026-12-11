@@ -40,6 +40,12 @@ interface GalleryThumbnailProvider {
      * Returns a reactive flow of upload progress stages for this specific asset.
      */
     fun getUploadStage(fileId: String): Flow<UploadStage?>
+
+    /**
+     * Reads the current upload stage synchronously from a screen-hoisted stage map, avoiding
+     * per-item coroutine Flow subscriptions inside lazy grids.
+     */
+    fun readUploadStage(fileId: String): UploadStage? = null
 }
 
 /**

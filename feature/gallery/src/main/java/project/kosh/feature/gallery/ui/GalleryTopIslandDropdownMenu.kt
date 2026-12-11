@@ -119,7 +119,10 @@ fun GalleryTopIslandDropdownMenu(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Pinging server...")
                         Spacer(Modifier.width(8.dp))
-                        CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
+                        CircularProgressIndicator(
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(14.dp)
+                        )
                     }
                 } else {
                     Text("Ping server")

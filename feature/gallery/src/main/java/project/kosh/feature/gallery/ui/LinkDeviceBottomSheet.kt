@@ -1,6 +1,5 @@
 package project.kosh.feature.gallery.ui
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,9 +21,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,9 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -78,13 +76,14 @@ fun LinkDeviceBottomSheet(
     onFulfillReceiverCode: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+    )
     var showManualCodeEntry by remember { mutableStateOf(false) }
     var manualPairingCode by remember { mutableStateOf("") }
 
     val context = LocalContext.current
-    @Suppress("DEPRECATION")
-    val clipboardManager = LocalClipboardManager.current
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -106,7 +105,7 @@ fun LinkDeviceBottomSheet(
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = LinkIcon,
-                        contentDescription = "Link Device",
+                        contentDescription = "Link device",
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.size(28.dp)
                     )
@@ -116,7 +115,7 @@ fun LinkDeviceBottomSheet(
             Spacer(Modifier.height(12.dp))
 
             Text(
-                text = "Link Another Device",
+                text = "Link another device",
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center
@@ -125,7 +124,8 @@ fun LinkDeviceBottomSheet(
             Spacer(Modifier.height(6.dp))
 
             Text(
-                text = "Scan this QR code with your new device, or scan a code from that device to securely transfer your Master Vault Key.",
+                text = "Scan this QR code with your new device, or scan a code from that" +
+                    " device to securely transfer your Master Vault Key.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -169,8 +169,12 @@ fun LinkDeviceBottomSheet(
                                 mailboxId = currentMailboxId,
                                 isEnabled = !isSessionExpired,
                                 onCopy = {
-                                    clipboardManager.setText(AnnotatedString(currentMailboxId))
-                                    Toast.makeText(context, "Pairing code copied", Toast.LENGTH_SHORT).show()
+                                    copyToClipboardWithToast(
+                                        context = context,
+                                        label = "Pairing code",
+                                        text = currentMailboxId,
+                                        toastMessage = "Pairing code copied"
+                                    )
                                 }
                             )
 
@@ -178,10 +182,13 @@ fun LinkDeviceBottomSheet(
 
                             PairingQrCodeCard(qrPayloadJson = currentQrJson)
 
-                            Spacer(Modifier.height(14.dp))
+                            Spacer(Modifier.height(12.dp))
 
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                                CircularProgressIndicator(
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(16.dp)
+                                )
                                 Spacer(Modifier.width(8.dp))
                                 Text(
                                     text = "Scan this code with your new device...",
@@ -231,7 +238,10 @@ fun LinkDeviceBottomSheet(
                                 .weight(1f)
                                 .height(44.dp)
                         ) {
-                            Text(if (showManualCodeEntry) "Hide code" else "Enter code", fontSize = 13.sp)
+                            Text(
+                                text = if (showManualCodeEntry) "Hide code" else "Enter code",
+                                fontSize = 13.sp
+                            )
                         }
                     }
 
@@ -244,7 +254,10 @@ fun LinkDeviceBottomSheet(
                         )
                     }
                 } else {
-                    CircularProgressIndicator(strokeWidth = 3.dp, modifier = Modifier.size(36.dp))
+                    CircularProgressIndicator(
+                        strokeWidth = 3.dp,
+                        modifier = Modifier.size(36.dp)
+                    )
                     Spacer(Modifier.height(12.dp))
                     Text(
                         text = "Initializing secure pairing mailbox...",
