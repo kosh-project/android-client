@@ -490,4 +490,19 @@ class DevicePairingManagerTest {
         assertTrue(result is NetworkResult.Failure)
         assertTrue((result as NetworkResult.Failure).userMessage.contains("must be 8 characters"))
     }
+
+    @Test
+    fun `startJoinFlow emits PoW failure without issuing duplicate challenge request`() = runBlocking {
+        coEvery { authClient.fetchChallenge("register") } returns NetworkResult.fromHttp(
+            503,
+            "Service Unavailable"
+        )
+
+        val states = devicePairingManager.startJoinFlow(mailboxId = "c7m9x4b2").toList()
+
+        assertEquals(1, states.size)
+        val error = states.single() as PairingState.Error
+        assertTrue(error.message.contains("Failed to fetch Proof-of-Work challenge"))
+        io.mockk.coVerify(exactly = 1) { authClient.fetchChallenge("register") }
+    }
 }

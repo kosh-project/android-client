@@ -43,7 +43,7 @@ interface BiometricPromptProvider {
  *
  * Supports both [BiometricManager.Authenticators.BIOMETRIC_STRONG] and
  * [BiometricManager.Authenticators.DEVICE_CREDENTIAL] to allow device lock screen
- * PIN/pattern/password fallback on devices lacking biometric hardware (such as Waydroid or emulators).
+ * PIN/pattern/password fallback on devices lacking biometric hardware (Waydroid or emulators).
  */
 @Singleton
 class DefaultBiometricPromptProvider @Inject constructor() : BiometricPromptProvider {
@@ -59,7 +59,8 @@ class DefaultBiometricPromptProvider @Inject constructor() : BiometricPromptProv
             val biometricManager = BiometricManager.from(activity)
 
             val canBoth = biometricManager.canAuthenticate(
-                BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                    BiometricManager.Authenticators.DEVICE_CREDENTIAL
             ) == BiometricManager.BIOMETRIC_SUCCESS
             val canDeviceCredential = biometricManager.canAuthenticate(
                 BiometricManager.Authenticators.DEVICE_CREDENTIAL
@@ -76,17 +77,21 @@ class DefaultBiometricPromptProvider @Inject constructor() : BiometricPromptProv
 
             val authenticators = if (allowDeviceCredential) {
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-                    BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                    BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                        BiometricManager.Authenticators.DEVICE_CREDENTIAL
                 } else {
-                    BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                    BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                        BiometricManager.Authenticators.DEVICE_CREDENTIAL
                 }
             } else {
-                BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.BIOMETRIC_WEAK
+                BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                    BiometricManager.Authenticators.BIOMETRIC_WEAK
             }
 
             promptBuilder.setAllowedAuthenticators(authenticators)
 
-            val isDeviceCredentialAllowed = (authenticators and BiometricManager.Authenticators.DEVICE_CREDENTIAL) != 0
+            val isDeviceCredentialAllowed =
+                (authenticators and BiometricManager.Authenticators.DEVICE_CREDENTIAL) != 0
             if (!isDeviceCredentialAllowed) {
                 promptBuilder.setNegativeButtonText("Cancel")
             }
@@ -94,7 +99,9 @@ class DefaultBiometricPromptProvider @Inject constructor() : BiometricPromptProv
             val promptInfo = promptBuilder.build()
 
             val callback = object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                override fun onAuthenticationSucceeded(
+                    result: BiometricPrompt.AuthenticationResult
+                ) {
                     if (continuation.isActive) {
                         continuation.resume(result)
                     }
@@ -110,11 +117,13 @@ class DefaultBiometricPromptProvider @Inject constructor() : BiometricPromptProv
                                 BiometricCancelledException(errString.toString())
                             )
                         } else {
-                            val message = if (errorCode == BiometricPrompt.ERROR_NO_DEVICE_CREDENTIAL ||
-                                errorCode == BiometricPrompt.ERROR_NO_BIOMETRICS ||
-                                errorCode == BiometricPrompt.ERROR_HW_NOT_PRESENT
-                            ) {
-                                "Screen lock or biometrics required. Please configure a device PIN, pattern, or password in system settings."
+                            val isMissingCredential =
+                                errorCode == BiometricPrompt.ERROR_NO_DEVICE_CREDENTIAL ||
+                                    errorCode == BiometricPrompt.ERROR_NO_BIOMETRICS ||
+                                    errorCode == BiometricPrompt.ERROR_HW_NOT_PRESENT
+                            val message = if (isMissingCredential) {
+                                "Screen lock or biometrics required. Please configure a device " +
+                                    "PIN, pattern, or password in system settings."
                             } else {
                                 "Authentication error ($errorCode): $errString"
                             }
