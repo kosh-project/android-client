@@ -43,7 +43,10 @@ class DefaultMediaRepository @Inject constructor(
     override suspend fun getMediaPaged(limit: Int, offset: Int): List<MediaAsset> =
         mediaAssetDao.getAssetsPaged(limit, offset).map { it.toDomainModel() }
 
-    override suspend fun getMediaCapturedBefore(beforeCapturedAt: Long, limit: Int): List<MediaAsset> =
+    override suspend fun getMediaCapturedBefore(
+        beforeCapturedAt: Long,
+        limit: Int
+    ): List<MediaAsset> =
         mediaAssetDao.getAssetsCapturedBefore(beforeCapturedAt, limit).map { it.toDomainModel() }
 
     override suspend fun getMediaBeforeCursor(
@@ -51,10 +54,13 @@ class DefaultMediaRepository @Inject constructor(
         beforeFileId: String?,
         limit: Int
     ): List<MediaAsset> =
-        mediaAssetDao.getAssetsBeforeCursor(beforeCapturedAt, beforeFileId, limit).map { it.toDomainModel() }
+        mediaAssetDao.getAssetsBeforeCursor(beforeCapturedAt, beforeFileId, limit)
+            .map { it.toDomainModel() }
 
     override fun observeMediaByType(typePrefix: String): Flow<List<MediaAsset>> =
-        mediaAssetDao.observeAssetsByType(typePrefix).map { list -> list.map { it.toDomainModel() } }
+        mediaAssetDao.observeAssetsByType(typePrefix).map { list ->
+            list.map { it.toDomainModel() }
+        }
 
     override suspend fun getMediaByType(typePrefix: String): List<MediaAsset> =
         mediaAssetDao.getAssetsByType(typePrefix).map { it.toDomainModel() }
@@ -62,8 +68,13 @@ class DefaultMediaRepository @Inject constructor(
     override suspend fun getMediaCapturedBetween(startTime: Long, endTime: Long): List<MediaAsset> =
         mediaAssetDao.getAssetsCapturedBetween(startTime, endTime).map { it.toDomainModel() }
 
-    override fun observeMediaCapturedBetween(startTime: Long, endTime: Long): Flow<List<MediaAsset>> =
-        mediaAssetDao.observeAssetsCapturedBetween(startTime, endTime).map { list -> list.map { it.toDomainModel() } }
+    override fun observeMediaCapturedBetween(
+        startTime: Long,
+        endTime: Long
+    ): Flow<List<MediaAsset>> =
+        mediaAssetDao.observeAssetsCapturedBetween(startTime, endTime).map { list ->
+            list.map { it.toDomainModel() }
+        }
 
     override suspend fun saveMediaWithCrypto(asset: MediaAsset, crypto: MediaCryptoMapping) {
         database.withTransaction {
@@ -72,7 +83,10 @@ class DefaultMediaRepository @Inject constructor(
         }
     }
 
-    override suspend fun saveMediaBatch(assets: List<MediaAsset>, cryptos: List<MediaCryptoMapping>) {
+    override suspend fun saveMediaBatch(
+        assets: List<MediaAsset>,
+        cryptos: List<MediaCryptoMapping>
+    ) {
         require(assets.size == cryptos.size) {
             "Assets count (${assets.size}) must match crypto mappings count (${cryptos.size})"
         }
@@ -122,7 +136,9 @@ class DefaultMediaRepository @Inject constructor(
         mediaCryptoDao.getPendingOrFailedUploads().map { it.toDomainModel() }
 
     override fun observePendingUploads(): Flow<List<MediaCryptoMapping>> =
-        mediaCryptoDao.observePendingOrFailedUploads().map { list -> list.map { it.toDomainModel() } }
+        mediaCryptoDao.observePendingOrFailedUploads().map { list ->
+            list.map { it.toDomainModel() }
+        }
 
     override suspend fun getUnsyncedUploads(): List<MediaCryptoMapping> =
         mediaCryptoDao.getUnsyncedUploads().map { it.toDomainModel() }

@@ -6,7 +6,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 
 /**
- * SQLite many-to-many junction entity associating [AlbumEntity] collections with [MediaAssetEntity] items.
+ * SQLite junction entity associating [AlbumEntity] collections with [MediaAssetEntity] items.
  *
  * Implements Google Photos-style custom album order via [positionIndex], allowing drag-and-drop
  * sequence preservation within individual albums.

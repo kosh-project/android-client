@@ -64,7 +64,8 @@ class DefaultAlbumRepository @Inject constructor(
     }
 
     override suspend fun updateAlbum(album: Album) {
-        albumDao.update(AlbumEntity.fromDomainModel(album.copy(updatedAt = System.currentTimeMillis())))
+        val stamped = album.copy(updatedAt = System.currentTimeMillis())
+        albumDao.update(AlbumEntity.fromDomainModel(stamped))
     }
 
     override suspend fun updateAlbumDetails(albumId: String, title: String, description: String?) {
@@ -98,7 +99,9 @@ class DefaultAlbumRepository @Inject constructor(
     }
 
     override fun observeMediaForAlbum(albumId: String): Flow<List<MediaAsset>> =
-        albumDao.observeMediaForAlbumOrdered(albumId).map { list -> list.map { it.toDomainModel() } }
+        albumDao.observeMediaForAlbumOrdered(albumId).map { list ->
+            list.map { it.toDomainModel() }
+        }
 
     override suspend fun getMediaForAlbum(albumId: String): List<MediaAsset> =
         albumDao.getMediaForAlbumOrdered(albumId).map { it.toDomainModel() }

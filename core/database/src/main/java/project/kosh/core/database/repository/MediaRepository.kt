@@ -7,7 +7,7 @@ import project.kosh.core.model.MediaCryptoMapping
 import project.kosh.core.model.UploadStatus
 
 /**
- * Domain repository managing local media asset cataloging, EXIF metadata, and cryptographic vault mapping.
+ * Domain repository managing local media asset cataloging, EXIF metadata, and crypto mappings.
  */
 interface MediaRepository {
 
@@ -25,7 +25,11 @@ interface MediaRepository {
 
     suspend fun getMediaCapturedBefore(beforeCapturedAt: Long, limit: Int): List<MediaAsset>
 
-    suspend fun getMediaBeforeCursor(beforeCapturedAt: Long? = null, beforeFileId: String? = null, limit: Int = 50): List<MediaAsset>
+    suspend fun getMediaBeforeCursor(
+        beforeCapturedAt: Long? = null,
+        beforeFileId: String? = null,
+        limit: Int = 50
+    ): List<MediaAsset>
 
     fun observeMediaByType(typePrefix: String): Flow<List<MediaAsset>>
 

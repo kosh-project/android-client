@@ -46,7 +46,10 @@ interface AlbumDao {
     @Query("DELETE FROM albums WHERE album_id = :albumId")
     suspend fun deleteById(albumId: String): Int
 
-    @Query("UPDATE albums SET is_deleted = 1, lamport_clock = :lamportClock, device_id = :deviceId, updated_at = :updatedAt WHERE album_id = :albumId")
+    @Query(
+        "UPDATE albums SET is_deleted = 1, lamport_clock = :lamportClock, " +
+            "device_id = :deviceId, updated_at = :updatedAt WHERE album_id = :albumId"
+    )
     suspend fun markDeleted(
         albumId: String,
         lamportClock: Long,
@@ -97,14 +100,20 @@ interface AlbumDao {
     @Query("SELECT * FROM albums WHERE album_id = :albumId AND is_deleted = 0")
     fun observeAlbumWithCover(albumId: String): Flow<AlbumWithCover?>
 
-    @Query("UPDATE albums SET cover_file_id = :coverFileId, updated_at = :updatedAt WHERE album_id = :albumId")
+    @Query(
+        "UPDATE albums SET cover_file_id = :coverFileId, updated_at = :updatedAt " +
+            "WHERE album_id = :albumId"
+    )
     suspend fun updateAlbumCover(
         albumId: String,
         coverFileId: String?,
         updatedAt: Long = System.currentTimeMillis()
     ): Int
 
-    @Query("UPDATE albums SET title = :title, description = :description, updated_at = :updatedAt, lamport_clock = :lamportClock, device_id = :deviceId WHERE album_id = :albumId")
+    @Query(
+        "UPDATE albums SET title = :title, description = :description, updated_at = :updatedAt, " +
+            "lamport_clock = :lamportClock, device_id = :deviceId WHERE album_id = :albumId"
+    )
     suspend fun updateAlbumDetailsWithClock(
         albumId: String,
         title: String,
@@ -114,7 +123,10 @@ interface AlbumDao {
         updatedAt: Long = System.currentTimeMillis()
     ): Int
 
-    @Query("UPDATE albums SET title = :title, description = :description, updated_at = :updatedAt WHERE album_id = :albumId")
+    @Query(
+        "UPDATE albums SET title = :title, description = :description, " +
+            "updated_at = :updatedAt WHERE album_id = :albumId"
+    )
     suspend fun updateAlbumDetails(
         albumId: String,
         title: String,
@@ -145,8 +157,16 @@ interface AlbumDao {
     @Query("DELETE FROM album_media_cross_ref WHERE album_id = :albumId")
     suspend fun clearCrossRefsInternal(albumId: String): Int
 
-    @Query("UPDATE album_media_cross_ref SET is_deleted = 1, lamport_clock = :lamportClock, device_id = :deviceId WHERE album_id = :albumId AND file_id = :fileId")
-    suspend fun markCrossRefDeleted(albumId: String, fileId: String, lamportClock: Long, deviceId: String): Int
+    @Query(
+        "UPDATE album_media_cross_ref SET is_deleted = 1, lamport_clock = :lamportClock, " +
+            "device_id = :deviceId WHERE album_id = :albumId AND file_id = :fileId"
+    )
+    suspend fun markCrossRefDeleted(
+        albumId: String,
+        fileId: String,
+        lamportClock: Long,
+        deviceId: String
+    ): Int
 
     @Query("SELECT * FROM album_media_cross_ref WHERE album_id = :albumId AND file_id = :fileId")
     suspend fun getAnyCrossRef(albumId: String, fileId: String): AlbumMediaCrossRef?
@@ -175,10 +195,16 @@ interface AlbumDao {
         return removed
     }
 
-    @Query("SELECT * FROM album_media_cross_ref WHERE album_id = :albumId AND is_deleted = 0 ORDER BY position_index ASC, added_at ASC")
+    @Query(
+        "SELECT * FROM album_media_cross_ref WHERE album_id = :albumId AND is_deleted = 0 " +
+            "ORDER BY position_index ASC, added_at ASC"
+    )
     suspend fun getCrossRefsForAlbum(albumId: String): List<AlbumMediaCrossRef>
 
-    @Query("SELECT * FROM album_media_cross_ref WHERE album_id = :albumId AND is_deleted = 0 ORDER BY position_index ASC, added_at ASC")
+    @Query(
+        "SELECT * FROM album_media_cross_ref WHERE album_id = :albumId AND is_deleted = 0 " +
+            "ORDER BY position_index ASC, added_at ASC"
+    )
     fun observeCrossRefsForAlbum(albumId: String): Flow<List<AlbumMediaCrossRef>>
 
     @Query("""
@@ -197,13 +223,24 @@ interface AlbumDao {
     """)
     suspend fun getMediaForAlbumOrdered(albumId: String): List<MediaAssetEntity>
 
-    @Query("SELECT COUNT(*) FROM album_media_cross_ref r INNER JOIN media_assets m ON r.file_id = m.file_id WHERE r.album_id = :albumId AND r.is_deleted = 0 AND m.is_deleted = 0")
+    @Query(
+        "SELECT COUNT(*) FROM album_media_cross_ref r INNER JOIN media_assets m " +
+            "ON r.file_id = m.file_id WHERE r.album_id = :albumId " +
+            "AND r.is_deleted = 0 AND m.is_deleted = 0"
+    )
     suspend fun getMediaCountInAlbum(albumId: String): Int
 
-    @Query("SELECT COUNT(*) FROM album_media_cross_ref r INNER JOIN media_assets m ON r.file_id = m.file_id WHERE r.album_id = :albumId AND r.is_deleted = 0 AND m.is_deleted = 0")
+    @Query(
+        "SELECT COUNT(*) FROM album_media_cross_ref r INNER JOIN media_assets m " +
+            "ON r.file_id = m.file_id WHERE r.album_id = :albumId " +
+            "AND r.is_deleted = 0 AND m.is_deleted = 0"
+    )
     fun observeMediaCountInAlbum(albumId: String): Flow<Int>
 
-    @Query("UPDATE album_media_cross_ref SET position_index = :newPosition WHERE album_id = :albumId AND file_id = :fileId")
+    @Query(
+        "UPDATE album_media_cross_ref SET position_index = :newPosition " +
+            "WHERE album_id = :albumId AND file_id = :fileId"
+    )
     suspend fun updatePosition(albumId: String, fileId: String, newPosition: Int): Int
 
     @Transaction
@@ -213,7 +250,11 @@ interface AlbumDao {
         }
         val remaining = getCrossRefsForAlbum(albumId).filterNot { it.fileId in fileIdsInOrder }
         remaining.forEachIndexed { index, ref ->
-            updatePosition(albumId = albumId, fileId = ref.fileId, newPosition = fileIdsInOrder.size + index)
+            updatePosition(
+                albumId = albumId,
+                fileId = ref.fileId,
+                newPosition = fileIdsInOrder.size + index
+            )
         }
     }
 
@@ -229,7 +270,8 @@ interface AlbumDao {
         val newIds = fileIds.distinct().filterNot { it in existingIds }
         if (newIds.isEmpty()) return
 
-        val startPos = startingPosition ?: if (existing.isEmpty()) 0 else (existing.maxOf { it.positionIndex } + 1)
+        val startPos = startingPosition
+            ?: if (existing.isEmpty()) 0 else existing.maxOf { it.positionIndex } + 1
         val now = System.currentTimeMillis()
         val refs = newIds.mapIndexed { index, fileId ->
             AlbumMediaCrossRef(

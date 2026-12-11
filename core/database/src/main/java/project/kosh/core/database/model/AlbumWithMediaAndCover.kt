@@ -9,7 +9,7 @@ import project.kosh.core.database.entity.MediaAssetEntity
 import project.kosh.core.model.AlbumWithMediaData
 
 /**
- * Full relational composite querying an [AlbumEntity], its cover asset, and all contained [MediaAssetEntity] items.
+ * Full composite querying an [AlbumEntity], its cover asset, and [MediaAssetEntity] items.
  */
 data class AlbumWithMediaAndCover(
     @Embedded

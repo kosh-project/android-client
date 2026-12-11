@@ -67,5 +67,6 @@ object DatabaseModule {
     fun provideSyncQueueDao(database: KoshDatabase): SyncQueueDao = database.syncQueueDao()
 
     @Provides
-    fun provideSyncWatermarkDao(database: KoshDatabase): SyncWatermarkDao = database.syncWatermarkDao()
+    fun provideSyncWatermarkDao(database: KoshDatabase): SyncWatermarkDao =
+        database.syncWatermarkDao()
 }
