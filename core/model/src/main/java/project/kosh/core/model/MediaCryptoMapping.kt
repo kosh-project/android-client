@@ -12,8 +12,8 @@ import kotlinx.serialization.Serializable
  * @property plaintextSha256 SHA-256 digest of uncompressed plaintext file prior to encryption.
  * @property ciphertextHash BLAKE3 digest calculated by server after receiving encrypted payload.
  * @property thumbnailCiphertextHash BLAKE3 digest of the encrypted downscaled preview blob.
- * @property wrappedDek 60-byte (120 hex chars) envelope encrypting per-file DEK under Master Vault Key.
- * @property wrappedThumbnailDek Optional wrapped DEK for thumbnail preview, or null if shared with DEK.
+ * @property wrappedDek 60-byte (120 hex) envelope wrapping per-file DEK under Master Vault Key.
+ * @property wrappedThumbnailDek Optional wrapped DEK for thumbnail preview, or null if shared.
  * @property uploadStatus Lifecycle state of asset synchronization with server CAS vault.
  * @property lastSyncedAt Epoch timestamp when server acknowledged upload completion.
  * @property errorMessage Descriptive error log if synchronization failed.

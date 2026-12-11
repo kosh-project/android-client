@@ -17,9 +17,9 @@ import kotlinx.serialization.Serializable
  * Consequently, callers must not rely solely on HTTP 200 status codes. Instead, inspect the
  * computed [isSuccess] property to confirm that the asset was committed and indexed.
  *
- * @property fileName The synthetic or original file identifier echoed by the server (`X-File-Name`).
- * @property hash The 64-character hex BLAKE3 content hash of the stored asset, present on successful commit.
- * @property error An error description string populated if the server encountered an error during ingestion.
+ * @property fileName Synthetic or original file identifier echoed by server (`X-File-Name`).
+ * @property hash 64-character hex BLAKE3 content hash of the stored asset on successful commit.
+ * @property error Error description populated if ingestion failed.
  */
 @Serializable
 data class UploadResponse(
@@ -31,7 +31,7 @@ data class UploadResponse(
     /**
      * Determines whether the upload transaction succeeded.
      *
-     * Returns `true` only if a non-blank BLAKE3 content [hash] was assigned and no [error] was reported.
+     * Returns `true` if a non-blank BLAKE3 content [hash] was assigned and [error] is blank.
      */
     val isSuccess: Boolean get() = !hash.isNullOrBlank() && error.isNullOrBlank()
 }
